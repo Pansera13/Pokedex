@@ -1,0 +1,141 @@
+import { useState, useEffect } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import pokemonData from '../data/pokemon.json'
+import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
+import CardList from '../components/CardList'
+import CardForm from '../components/CardForm'
+
+export default function PokemonDetailPage() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const pokemonId = parseInt(id)
+  const pokemon = pokemonData.find(p => p.id === pokemonId)
+
+  const [cards, setCards] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [showForm, setShowForm] = useState(false)
+  const [editingCard, setEditingCard] = useState(null)
+
+  const loadCards = async () => {
+    const { data } = await supabase
+      .from('cards')
+      .select('*')
+      .eq('pokemon_id', pokemonId)
+      .order('created_at', { ascending: true })
+    setCards(data ?? [])
+    setLoading(false)
+  }
+
+  useEffect(() => { loadCards() }, [pokemonId])
+
+  const handleSave = async (formData, cardId) => {
+    if (cardId) {
+      await supabase.from('cards').update(formData).eq('id', cardId)
+    } else {
+      const isFirst = cards.length === 0
+      await supabase.from('cards').insert({
+        ...formData,
+        pokemon_id: pokemonId,
+        is_featured: isFirst,
+      })
+    }
+    setShowForm(false)
+    setEditingCard(null)
+    loadCards()
+  }
+
+  const handleSetFeatured = async (cardId) => {
+    await supabase.from('cards').update({ is_featured: false }).eq('pokemon_id', pokemonId)
+    await supabase.from('cards').update({ is_featured: true }).eq('id', cardId)
+    loadCards()
+  }
+
+  const handleDelete = async (card) => {
+    if (!confirm(`Excluir esta carta de ${pokemon?.name}?`)) return
+    if (card.image_url) {
+      const match = card.image_url.match(/\/card-images\/(.+)$/)
+      if (match) await supabase.storage.from('card-images').remove([match[1]])
+    }
+    await supabase.from('cards').delete().eq('id', card.id)
+    if (card.is_featured) {
+      const remaining = cards.filter(c => c.id !== card.id)
+      if (remaining.length > 0) {
+        const latest = remaining[remaining.length - 1]
+        await supabase.from('cards').update({ is_featured: true }).eq('id', latest.id)
+      }
+    }
+    loadCards()
+  }
+
+  if (!pokemon) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-gray-400">
+        Pokemon não encontrado.
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="sticky top-0 z-20 bg-white border-b border-gray-200 shadow-sm">
+        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
+          <button
+            onClick={() => navigate(-1)}
+            className="flex items-center gap-1 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
+          >
+            ← Voltar
+          </button>
+          <div className="ml-1">
+            <span className="font-bold text-gray-900">{pokemon.name}</span>
+            <span className="text-sm text-gray-400 ml-2">
+              #{String(pokemon.id).padStart(4, '0')} · {pokemon.region}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-2xl mx-auto px-4 py-6">
+        <div className="flex justify-center mb-6">
+          <img
+            src={PLACEHOLDER_URL(pokemon.id)}
+            alt={pokemon.name}
+            className="w-44 rounded-2xl shadow-md"
+          />
+        </div>
+
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-gray-800">
+            Cartas registradas
+            <span className="text-sm text-gray-400 font-normal ml-2">({cards.length})</span>
+          </h2>
+          <button
+            onClick={() => { setEditingCard(null); setShowForm(true) }}
+            className="px-4 py-1.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            + Adicionar carta
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="text-center py-8 text-gray-400 text-sm">Carregando...</div>
+        ) : (
+          <CardList
+            cards={cards}
+            onSetFeatured={handleSetFeatured}
+            onEdit={(card) => { setEditingCard(card); setShowForm(true) }}
+            onDelete={handleDelete}
+          />
+        )}
+      </div>
+
+      {showForm && (
+        <CardForm
+          pokemon={pokemon}
+          card={editingCard}
+          onSave={handleSave}
+          onCancel={() => { setShowForm(false); setEditingCard(null) }}
+        />
+      )}
+    </div>
+  )
+}
