@@ -27,10 +27,10 @@ export default function CardList({ cards, onSetFeatured, onEdit, onDelete }) {
               <img
                 src={card.image_url}
                 alt="Carta"
-                className="w-full rounded-lg object-cover aspect-[2/3] bg-gray-100"
+                className="w-full rounded-lg object-cover aspect-[63/88] bg-gray-100"
               />
             ) : (
-              <div className="w-full aspect-[2/3] rounded-lg bg-gray-100 flex items-center justify-center text-gray-300 text-xs">
+              <div className="w-full aspect-[63/88] rounded-lg bg-gray-100 flex items-center justify-center text-gray-300 text-xs">
                 Sem imagem
               </div>
             )}

@@ -34,8 +34,8 @@
 
 ## 7. Integration Verification
 
-- [ ] 7.1 Full flow: register two separate accounts → register a card on each → sign out and sign in as the other → verify the gallery shows only that account's cards and no cards from the first account
-- [ ] 7.2 Verify session persistence: sign in → refresh the page → confirm the gallery loads without redirecting to `/login`
+- [x] 7.1 Full flow: register two separate accounts → register a card on each → sign out and sign in as the other → verify the gallery shows only that account's cards and no cards from the first account
+- [x] 7.2 Verify session persistence: sign in → refresh the page → confirm the gallery loads without redirecting to `/login`
 
 ## Workflow follow-up
 

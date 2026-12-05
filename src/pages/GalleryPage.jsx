@@ -5,10 +5,12 @@ import { supabase } from '../lib/supabase'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
 import { useAuth } from '../contexts/AuthContext'
+import { useUserSettings } from '../hooks/useUserSettings'
 
 export default function GalleryPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
+  const [userSettings, updateUserSettings] = useUserSettings(session?.user?.id)
   const [searchParams, setSearchParams] = useSearchParams()
   const [cardMap, setCardMap] = useState({})
   const [collections, setCollections] = useState([])
@@ -46,9 +48,11 @@ export default function GalleryPage() {
   const collection = searchParams.get('collection') || ''
   const status = searchParams.get('status') || 'all'
 
-  // Grid / pagination params
-  const cols = Math.max(1, Math.min(20, parseInt(searchParams.get('cols') || '4')))
-  const rows = Math.max(1, Math.min(20, parseInt(searchParams.get('rows') || '3')))
+  // Grid / pagination params — defaults come from per-user saved settings
+  const savedCols = userSettings.pc?.cols ?? 4
+  const savedRows = userSettings.pc?.rows ?? 3
+  const cols = Math.max(1, Math.min(20, parseInt(searchParams.get('cols') || String(savedCols))))
+  const rows = Math.max(1, Math.min(20, parseInt(searchParams.get('rows') || String(savedRows))))
   const perPage = cols * rows
   const page = Math.max(1, parseInt(searchParams.get('page') || '1'))
 
@@ -83,9 +87,12 @@ export default function GalleryPage() {
   }
 
   const setGridFormat = (c, r) => {
+    const clampedCols = Math.max(1, Math.min(20, c))
+    const clampedRows = Math.max(1, Math.min(20, r))
+    updateUserSettings({ pc: { cols: clampedCols, rows: clampedRows } })
     const next = new URLSearchParams(searchParams)
-    next.set('cols', String(Math.max(1, Math.min(20, c))))
-    next.set('rows', String(Math.max(1, Math.min(20, r))))
+    next.set('cols', String(clampedCols))
+    next.set('rows', String(clampedRows))
     next.set('page', '1')
     setSearchParams(next)
   }
@@ -175,7 +182,7 @@ export default function GalleryPage() {
                     className="grid gap-2"
                     style={{
                       gridTemplateColumns: `repeat(${cols}, 4cm)`,
-                      gridAutoRows: '5cm',
+                      gridAutoRows: '5.59cm', // proporção real da carta (63×88mm)
                     }}
                   >
                     {pageItems.map(pokemon => (

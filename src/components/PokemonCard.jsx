@@ -19,7 +19,7 @@ export default function PokemonCard({ pokemon, imageUrl, hasCard }) {
       <img
         src={src}
         alt={pokemon.name}
-        className="w-full h-full object-contain"
+        className="w-full h-full object-contain object-center"
         loading="lazy"
         onError={e => { e.target.src = PLACEHOLDER_URL(pokemon.id) }}
       />
