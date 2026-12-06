@@ -234,6 +234,8 @@ export default function FicharioDetailPage() {
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [addingFolha, setAddingFolha] = useState(false)
+  const [deletingFolha, setDeletingFolha] = useState(false)
+  const [deleteMsg, setDeleteMsg] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [mergeMode, setMergeMode] = useState(false)
   const [unmergeMode, setUnmergeMode] = useState(false)
@@ -401,6 +403,25 @@ export default function FicharioDetailPage() {
     setUnmergeMode(false)
   }
 
+  function isFolhaEmpty(s) {
+    return s.every(slot => slot === null || (!slot.occupied && !slot.image_url && !slot.collection && !slot.language && !slot.rarity && !slot.notes))
+  }
+
+  async function handleDeleteFolha() {
+    if (!folha) return
+    if (!isFolhaEmpty(slots)) {
+      setDeleteMsg('Esta folha tem conteúdo e não pode ser excluída.')
+      setTimeout(() => setDeleteMsg(''), 3000)
+      return
+    }
+    setDeletingFolha(true)
+    await supabase.from('folhas').delete().eq('id', folha.id)
+    const next = folhas.filter(f => f.id !== folha.id)
+    setFolhas(next)
+    setCurrentPage(p => Math.min(p, next.length || 1))
+    setDeletingFolha(false)
+  }
+
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center text-gray-400 text-sm">Carregando…</div>
   )
@@ -505,24 +526,35 @@ export default function FicharioDetailPage() {
   )
 
   const pagination = totalPages > 0 && (
-    <div className="shrink-0 bg-gray-200 rounded-xl flex items-center justify-center gap-3 py-2 px-4">
-      <button onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={page <= 1}
-        className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
-        ◀ Anterior
-      </button>
-      <form onSubmit={e => { e.preventDefault(); const v = parseInt(e.target.elements.p.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }} className="flex items-center gap-2">
-        <span className="text-sm text-gray-500">Folha</span>
-        <input name="p" type="number" min="1" max={totalPages} value={page} key={page}
-          onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(v) }}
-          onBlur={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }}
-          onWheel={e => e.target.blur()}
-          className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 shadow-sm" />
-        <span className="text-sm text-gray-500">de {totalPages}</span>
-      </form>
-      <button onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={page >= totalPages}
-        className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
-        Próxima ▶
-      </button>
+    <div className="shrink-0 flex flex-col gap-1">
+      <div className="bg-gray-200 rounded-xl flex items-center justify-center gap-3 py-2 px-4">
+        <button onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={page <= 1}
+          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
+          ◀ Anterior
+        </button>
+        <form onSubmit={e => { e.preventDefault(); const v = parseInt(e.target.elements.p.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }} className="flex items-center gap-2">
+          <span className="text-sm text-gray-500">Folha</span>
+          <input name="p" type="number" min="1" max={totalPages} value={page} key={page}
+            onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(v) }}
+            onBlur={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }}
+            onWheel={e => e.target.blur()}
+            className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 shadow-sm" />
+          <span className="text-sm text-gray-500">de {totalPages}</span>
+        </form>
+        <button onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={page >= totalPages}
+          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
+          Próxima ▶
+        </button>
+        {isOwner && (
+          <button onClick={handleDeleteFolha} disabled={deletingFolha}
+            className="ml-2 px-3 py-1.5 text-sm border border-red-200 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40">
+            Excluir folha
+          </button>
+        )}
+      </div>
+      {deleteMsg && (
+        <p className="text-xs text-center text-red-500">{deleteMsg}</p>
+      )}
     </div>
   )
 
