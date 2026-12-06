@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
@@ -10,6 +10,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 
 const EXTRA_COLS = 3
+const CARD_MAX_H = 211 // 5.59cm em px — proporção real da carta (63×88mm)
+const GRID_GAP = 8
 
 function toRC(idx) { return [Math.floor(idx / EXTRA_COLS), idx % EXTRA_COLS] }
 
@@ -194,6 +196,18 @@ export default function GalleryPage() {
   }
   const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
 
+  // Diminui as cartas quando as linhas não cabem na altura disponível
+  const [gridAreaH, setGridAreaH] = useState(0)
+  const gridObserver = useRef(null)
+  const gridAreaRef = useCallback(el => {
+    gridObserver.current?.disconnect()
+    if (!el) return
+    gridObserver.current = new ResizeObserver(([entry]) => setGridAreaH(entry.contentRect.height))
+    gridObserver.current.observe(el)
+  }, [])
+  const cardH = gridAreaH > 0 ? Math.max(80, Math.min(CARD_MAX_H, (gridAreaH - GRID_GAP * (rows - 1)) / rows)) : CARD_MAX_H
+  const cardW = cardH * 63 / 88
+
   return (
     <div className="h-screen overflow-hidden flex flex-col bg-por-do-sol">
       <header className="shrink-0 superficie-vidro shadow-sm backdrop-blur-md">
@@ -230,12 +244,12 @@ export default function GalleryPage() {
           <div className="flex-1 flex items-center justify-center text-gray-400 text-sm dark:text-gray-500">Carregando...</div>
         ) : (
           <>
-            <div className="flex-1 min-h-0 overflow-auto">
+            <div ref={gridAreaRef} className="flex-1 min-h-0 overflow-auto">
               <div className="flex justify-center items-start">
                 {filtered.length === 0 ? (
                   <p className="text-gray-400 py-16 text-sm dark:text-gray-500">Nenhum Pokémon encontrado com esses filtros.</p>
                 ) : (
-                  <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, 4cm)`, gridAutoRows: '5.59cm' }}>
+                  <div className="grid" style={{ gap: GRID_GAP, gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridAutoRows: `${cardH}px` }}>
                     {pageItems.map(pokemon => (
                       <PokemonCard key={pokemon.id} pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} />
                     ))}
