@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
+import ThemeToggle from '../components/ThemeToggle'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
 import { useAuth } from '../contexts/AuthContext'
@@ -52,16 +53,16 @@ function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge }) {
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-3">
+    <div className="superficie-vidro border border-gray-200 rounded-xl p-3 backdrop-blur-md dark:border-white/15">
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs text-gray-400">Folha extra {folhaIdx + 1}</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500">Folha extra {folhaIdx + 1}</p>
         {!mergeMode ? (
-          <button onClick={() => setMergeMode(true)} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors">Mesclar</button>
+          <button onClick={() => setMergeMode(true)} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors dark:bg-white/10 dark:hover:bg-white/15 dark:text-gray-400">Mesclar</button>
         ) : (
           <div className="flex gap-2 items-center">
             {selected.length >= 2 && !rectValid && <span className="text-xs text-red-400">Retângulo</span>}
-            <button onClick={confirmMerge} disabled={!rectValid} className="text-xs px-2 py-0.5 rounded-lg bg-violet-600 text-white disabled:opacity-40 hover:bg-violet-700 transition-colors">Confirmar</button>
-            <button onClick={() => { setSelected([]); setMergeMode(false) }} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors">Cancelar</button>
+            <button onClick={confirmMerge} disabled={!rectValid} className="text-xs px-2 py-0.5 rounded-lg bg-violet-600 text-white disabled:opacity-40 hover:bg-violet-700 transition-colors dark:bg-violet-500 dark:hover:bg-violet-600">Confirmar</button>
+            <button onClick={() => { setSelected([]); setMergeMode(false) }} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors dark:bg-white/10 dark:hover:bg-white/15 dark:text-gray-400">Cancelar</button>
           </div>
         )}
       </div>
@@ -73,11 +74,11 @@ function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge }) {
             style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}`, aspectRatio: `${63 * slot.colspan} / ${88 * slot.rowspan}` }}
             className={[
               'rounded-lg border-2 transition-colors relative overflow-hidden',
-              slot.occupied ? 'bg-violet-400 border-violet-500' : 'bg-white border-gray-200 hover:border-violet-300',
-              selected.includes(si) ? 'ring-2 ring-violet-500 ring-offset-1' : '',
+              slot.occupied ? 'bg-violet-400 border-violet-500 dark:bg-violet-500/55' : 'superficie-vidro border-gray-200 hover:border-violet-300 backdrop-blur-md dark:border-white/15',
+              selected.includes(si) ? 'ring-2 ring-violet-500 ring-offset-1 dark:ring-offset-[#1C1B33]' : '',
             ].filter(Boolean).join(' ')}
           >
-            <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${slot.occupied ? 'border-violet-300/50' : 'border-gray-100'}`} />
+            <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${slot.occupied ? 'border-violet-300/50' : 'border-gray-100 dark:border-white/10'}`} />
           </button>
         ))}
       </div>
@@ -205,43 +206,44 @@ export default function MobileGalleryPage() {
   const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <header className="bg-white shadow-sm shrink-0 sticky top-0 z-10">
+    <div className="min-h-screen bg-por-do-sol flex flex-col">
+      <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
-          <button onClick={() => navigate('/ficharios?mode=mobile')} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0">← Voltar</button>
-          <h1 className="text-lg font-bold text-gray-900 flex-1 text-center">Pokédex Mobile</h1>
-          <span className="text-sm text-gray-400 shrink-0">{loading ? '...' : `${filtered.length} / 1025`}</span>
-          <button onClick={() => setShowFilters(v => !v)} className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${showFilters ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-600 border-gray-300 hover:bg-gray-100'}`}>
+          <button onClick={() => navigate('/ficharios?mode=mobile')} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
+          <h1 className="text-lg font-bold text-gray-900 flex-1 text-center dark:text-gray-100">Pokédex Mobile</h1>
+          <span className="text-sm text-gray-400 shrink-0 dark:text-gray-500">{loading ? '...' : `${filtered.length} / 1025`}</span>
+          <button onClick={() => setShowFilters(v => !v)} className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${showFilters ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500' : 'text-gray-600 border-gray-300 hover:bg-gray-100 dark:text-gray-300 dark:border-white/20 dark:hover:bg-white/10'}`}>
             Filtros {hasActiveFilters ? '●' : ''}
           </button>
+          <ThemeToggle size="sm" />
         </div>
 
         {showFilters && (
-          <div className="border-t border-gray-100 px-4 py-3">
+          <div className="border-t border-gray-100 px-4 py-3 dark:border-white/10">
             <FilterPanel searchParams={searchParams} setSearchParams={setFilterParams} collections={collections} hasActiveFilters={!!hasActiveFilters}
               onClear={() => { const next = new URLSearchParams(); next.set('cols', String(cols)); next.set('rows', String(rows)); setSearchParams(next) }}
             />
           </div>
         )}
 
-        <div className="border-t border-gray-100 bg-gray-50 px-4 py-2 flex items-center gap-3 overflow-x-auto">
-          <span className="text-xs font-semibold text-gray-600 shrink-0">Formato:</span>
+        <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 overflow-x-auto dark:border-white/10 dark:bg-white/5">
+          <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs text-gray-500">Colunas</span>
-            <input type="number" min="1" max="10" value={cols} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(v, rows) }} onWheel={e => e.target.blur()} className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200" />
-            <span className="text-gray-400">×</span>
-            <span className="text-xs text-gray-500">Linhas</span>
-            <input type="number" min="1" max="20" value={rows} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(cols, v) }} onWheel={e => e.target.blur()} className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200" />
-            <span className="text-xs text-gray-400 shrink-0">= {perPage} por pág.</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">Colunas</span>
+            <input type="number" min="1" max="10" value={cols} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(v, rows) }} onWheel={e => e.target.blur()} className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
+            <span className="text-gray-400 dark:text-gray-500">×</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">Linhas</span>
+            <input type="number" min="1" max="20" value={rows} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(cols, v) }} onWheel={e => e.target.blur()} className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
+            <span className="text-xs text-gray-400 shrink-0 dark:text-gray-500">= {perPage} por pág.</span>
           </div>
         </div>
       </header>
 
       <div ref={contentRef} className="flex-1 p-2 overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-20 text-gray-400 text-sm">Carregando...</div>
+          <div className="flex items-center justify-center py-20 text-gray-400 text-sm dark:text-gray-500">Carregando...</div>
         ) : filtered.length === 0 ? (
-          <p className="text-center text-gray-400 py-16 text-sm">Nenhum Pokémon encontrado com esses filtros.</p>
+          <p className="text-center text-gray-400 py-16 text-sm dark:text-gray-500">Nenhum Pokémon encontrado com esses filtros.</p>
         ) : (
           <>
             <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: `${GAP}px` }}>
@@ -253,10 +255,10 @@ export default function MobileGalleryPage() {
             </div>
 
             {totalPages > 1 && (
-              <div className="mt-4 flex items-center justify-center gap-3 py-2 px-4 bg-gray-200 rounded-xl">
-                <button onClick={() => setPage(currentPage - 1)} disabled={currentPage <= 1} className="px-3 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 transition-colors shadow-sm">◀</button>
-                <span className="text-sm text-gray-500">{currentPage} / {totalPages}</span>
-                <button onClick={() => setPage(currentPage + 1)} disabled={currentPage >= totalPages} className="px-3 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 transition-colors shadow-sm">▶</button>
+              <div className="mt-4 flex items-center justify-center gap-3 py-2 px-4 superficie-vidro border border-white/70 rounded-xl dark:border-white/10 backdrop-blur-md">
+                <button onClick={() => setPage(currentPage - 1)} disabled={currentPage <= 1} className="px-3 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">◀</button>
+                <span className="text-sm text-gray-500 dark:text-gray-400">{currentPage} / {totalPages}</span>
+                <button onClick={() => setPage(currentPage + 1)} disabled={currentPage >= totalPages} className="px-3 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">▶</button>
               </div>
             )}
           </>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import ThemeToggle from '../components/ThemeToggle'
 import { useAuth } from '../contexts/AuthContext'
 
 export default function NewFicharioPage() {
@@ -33,13 +34,14 @@ export default function NewFicharioPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <header className="bg-white shadow-sm shrink-0">
+    <div className="min-h-screen bg-por-do-sol flex flex-col">
+      <header className="superficie-vidro shadow-sm shrink-0 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
-          <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors">
+          <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors dark:text-gray-500 dark:hover:text-gray-300">
             ← Voltar
           </button>
-          <h1 className="text-xl font-bold text-gray-900">Novo Fichário</h1>
+          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Novo Fichário</h1>
+          <ThemeToggle size="sm" className="ml-auto" />
         </div>
       </header>
 
@@ -48,48 +50,48 @@ export default function NewFicharioPage() {
 
           {/* Name */}
           <div className="flex flex-col gap-1">
-            <label className="text-sm font-semibold text-gray-700">Nome</label>
+            <label className="text-sm font-semibold text-gray-700 dark:text-gray-300">Nome</label>
             <input
               type="text"
               value={name}
               onChange={e => { setName(e.target.value); setError('') }}
               placeholder="Ex: Cartas raras, Moedas…"
-              className="border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-300"
+              className="border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-300 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
             />
-            {error && <p className="text-xs text-red-500">{error}</p>}
+            {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
           </div>
 
           {/* Grid format */}
           <div className="flex flex-col gap-2">
-            <label className="text-sm font-semibold text-gray-700">Formato da folha</label>
+            <label className="text-sm font-semibold text-gray-700 dark:text-gray-300">Formato da folha</label>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500">Colunas</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">Colunas</span>
                 <input
                   type="number" min="1" max="10"
                   value={cols}
                   onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCols(clampCols(v)) }}
                   onWheel={e => e.target.blur()}
-                  className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200"
+                  className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
                 />
               </div>
-              <span className="text-gray-400 font-medium">×</span>
+              <span className="text-gray-400 font-medium dark:text-gray-500">×</span>
               <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500">Linhas</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400">Linhas</span>
                 <input
                   type="number" min="1" max="20"
                   value={rows}
                   onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setRows(clampRows(v)) }}
                   onWheel={e => e.target.blur()}
-                  className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200"
+                  className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
                 />
               </div>
-              <span className="text-xs text-gray-400 ml-1">= {cols * rows} espaços</span>
+              <span className="text-xs text-gray-400 ml-1 dark:text-gray-500">= {cols * rows} espaços</span>
             </div>
 
             {/* Preview */}
-            <div className="bg-white border border-gray-100 rounded-xl p-3">
-              <p className="text-xs text-gray-400 mb-2">Pré-visualização</p>
+            <div className="superficie-vidro border border-white/90 rounded-xl p-3 backdrop-blur-md dark:border-white/10">
+              <p className="text-xs text-gray-400 mb-2 dark:text-gray-500">Pré-visualização</p>
               <div
                 className="grid gap-1"
                 style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
@@ -97,7 +99,7 @@ export default function NewFicharioPage() {
                 {Array.from({ length: cols * rows }).map((_, i) => (
                   <div
                     key={i}
-                    className="bg-gray-100 rounded border border-gray-200"
+                    className="bg-gray-100 rounded border border-gray-200 dark:bg-white/10 dark:border-white/15"
                     style={{ aspectRatio: '63 / 88' }}
                   />
                 ))}
@@ -107,12 +109,12 @@ export default function NewFicharioPage() {
 
           {/* Visibility */}
           <div className="flex flex-col gap-2">
-            <label className="text-sm font-semibold text-gray-700">Visibilidade</label>
+            <label className="text-sm font-semibold text-gray-700 dark:text-gray-300">Visibilidade</label>
             <div className="flex gap-3">
               <button
                 type="button" onClick={() => setIsPublic(false)}
                 className={`flex-1 py-3 rounded-xl text-sm font-semibold border-2 transition-colors ${
-                  !isPublic ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-gray-200 bg-white text-gray-500'
+                  !isPublic ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' : 'border-gray-200 superficie-vidro text-gray-500 dark:border-white/15 backdrop-blur-md dark:text-gray-400'
                 }`}
               >
                 🔒 Privado
@@ -120,7 +122,7 @@ export default function NewFicharioPage() {
               <button
                 type="button" onClick={() => setIsPublic(true)}
                 className={`flex-1 py-3 rounded-xl text-sm font-semibold border-2 transition-colors ${
-                  isPublic ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-gray-200 bg-white text-gray-500'
+                  isPublic ? 'border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' : 'border-gray-200 superficie-vidro text-gray-500 dark:border-white/15 backdrop-blur-md dark:text-gray-400'
                 }`}
               >
                 🌐 Público
@@ -130,7 +132,7 @@ export default function NewFicharioPage() {
 
           <button
             type="submit" disabled={saving}
-            className="w-full py-4 bg-violet-600 text-white font-bold rounded-2xl hover:bg-violet-700 active:scale-95 transition-all shadow disabled:opacity-50"
+            className="w-full py-4 bg-violet-600 text-white font-bold rounded-2xl hover:bg-violet-700 active:scale-95 transition-all shadow disabled:opacity-50 dark:bg-violet-500 dark:hover:bg-violet-600"
           >
             {saving ? 'Criando…' : 'Criar Fichário'}
           </button>

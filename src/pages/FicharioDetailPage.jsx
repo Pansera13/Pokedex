@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import ThemeToggle from '../components/ThemeToggle'
 import { useAuth } from '../contexts/AuthContext'
 
 const CARD_RATIO = 88 / 63
@@ -96,18 +97,18 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-gray-900">
+      <div className="card-por-do-sol rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+        <div className="sticky top-0 bg-white/80 px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between dark:bg-[#151829]/90 backdrop-blur dark:border-white/10">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">
             {isOwner ? 'Editar espaço' : 'Detalhes do espaço'}
           </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none dark:text-gray-500 dark:hover:text-gray-300">×</button>
         </div>
 
         <form onSubmit={handleSave} className="px-6 py-4 flex flex-col gap-4">
           {/* Image */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Imagem da carta</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2 dark:text-gray-300">Imagem da carta</label>
             {imageUrl ? (
               <div className="relative mb-3 w-32">
                 <img src={imageUrl} alt="Carta" className="w-32 rounded-xl shadow-sm object-contain" style={{ aspectRatio: '63/88' }} />
@@ -116,15 +117,15 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
                 )}
               </div>
             ) : (
-              <div className="w-32 mb-3 rounded-xl bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center" style={{ aspectRatio: '63/88' }}>
-                <span className="text-gray-300 text-xs">Sem foto</span>
+              <div className="w-32 mb-3 rounded-xl bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center dark:bg-white/5 dark:border-white/15" style={{ aspectRatio: '63/88' }}>
+                <span className="text-gray-300 text-xs dark:text-gray-600">Sem foto</span>
               </div>
             )}
             {isOwner && (
               <>
                 <input ref={fileRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
                 <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-                  className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50">
+                  className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10">
                   {uploading ? 'Enviando…' : imageUrl ? 'Trocar imagem' : 'Selecionar imagem'}
                 </button>
               </>
@@ -133,66 +134,66 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
 
           {/* Collection */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Coleção</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Coleção</label>
             {isOwner ? (
               <input type="text" value={collection} onChange={e => setCollection(e.target.value)}
                 placeholder="ex: Base Set, Scarlet & Violet…"
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200" />
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
             ) : (
-              <p className="text-sm text-gray-600">{slot.collection || '—'}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{slot.collection || '—'}</p>
             )}
           </div>
 
           {/* Language */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Idioma</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Idioma</label>
             {isOwner ? (
               <select value={language} onChange={e => setLanguage(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200">
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40">
                 <option value="">Selecionar…</option>
                 {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
               </select>
             ) : (
-              <p className="text-sm text-gray-600">{LANGUAGES.find(l => l.value === slot.language)?.label || '—'}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{LANGUAGES.find(l => l.value === slot.language)?.label || '—'}</p>
             )}
           </div>
 
           {/* Rarity */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Raridade</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Raridade</label>
             {isOwner ? (
               <select value={rarity} onChange={e => setRarity(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200">
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40">
                 <option value="">Selecionar…</option>
                 {RARITIES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
             ) : (
-              <p className="text-sm text-gray-600">{RARITIES.find(r => r.value === slot.rarity)?.label || '—'}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{RARITIES.find(r => r.value === slot.rarity)?.label || '—'}</p>
             )}
           </div>
 
           {/* Notes */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Notas</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Notas</label>
             {isOwner ? (
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
                 placeholder="Observações sobre a carta…"
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 resize-none" />
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 resize-none bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
             ) : (
-              <p className="text-sm text-gray-600">{slot.notes || '—'}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{slot.notes || '—'}</p>
             )}
           </div>
 
           {isOwner && (
-            <div className="flex flex-col gap-2 pt-2 border-t border-gray-100">
+            <div className="flex flex-col gap-2 pt-2 border-t border-gray-100 dark:border-white/10">
               {/* Save */}
               <div className="flex gap-3">
                 <button type="submit" disabled={saving || uploading}
-                  className="flex-1 py-2.5 bg-violet-600 text-white font-semibold rounded-xl hover:bg-violet-700 transition-colors disabled:opacity-50">
+                  className="flex-1 py-2.5 bg-violet-600 text-white font-semibold rounded-xl hover:bg-violet-700 transition-colors disabled:opacity-50 dark:bg-violet-500 dark:hover:bg-violet-600">
                   {saving ? 'Salvando…' : 'Salvar'}
                 </button>
                 <button type="button" onClick={onClose}
-                  className="flex-1 py-2.5 border border-gray-200 text-gray-600 font-semibold rounded-xl hover:bg-gray-50 transition-colors">
+                  className="flex-1 py-2.5 border border-gray-200 text-gray-600 font-semibold rounded-xl hover:bg-gray-50 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10">
                   Cancelar
                 </button>
               </div>
@@ -200,7 +201,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
               {/* Clear slot */}
               {slot.occupied && (
                 <button type="button" onClick={() => { onClear(slotIdx); onClose() }}
-                  className="w-full py-2.5 border border-gray-200 text-gray-500 rounded-xl hover:bg-gray-50 transition-colors text-sm">
+                  className="w-full py-2.5 border border-gray-200 text-gray-500 rounded-xl hover:bg-gray-50 transition-colors text-sm dark:border-white/15 dark:text-gray-400 dark:hover:bg-white/10">
                   Desmarcar espaço
                 </button>
               )}
@@ -208,7 +209,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
               {/* Unmerge */}
               {isMerged && (
                 <button type="button" onClick={() => { onUnmerge(slotIdx); onClose() }}
-                  className="w-full py-2.5 border border-red-200 text-red-500 rounded-xl hover:bg-red-50 transition-colors text-sm">
+                  className="w-full py-2.5 border border-red-200 text-red-500 rounded-xl hover:bg-red-50 transition-colors text-sm dark:border-red-400/40 dark:text-red-400 dark:hover:bg-red-500/10">
                   Desmesclar
                 </button>
               )}
@@ -423,12 +424,12 @@ export default function FicharioDetailPage() {
   }
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center text-gray-400 text-sm">Carregando…</div>
+    <div className="min-h-screen flex items-center justify-center text-gray-400 text-sm bg-por-do-sol dark:text-gray-500">Carregando…</div>
   )
   if (notFound) return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4">
-      <p className="text-gray-500">Fichário não encontrado.</p>
-      <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-violet-600 font-semibold">← Voltar</button>
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-por-do-sol">
+      <p className="text-gray-500 dark:text-gray-400">Fichário não encontrado.</p>
+      <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-violet-600 font-semibold dark:text-violet-400">← Voltar</button>
     </div>
   )
 
@@ -441,24 +442,24 @@ export default function FicharioDetailPage() {
       {!mergeMode && !unmergeMode && (
         <>
           <button onClick={() => setMergeMode(true)}
-            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors">
+            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/20 dark:text-gray-300">
             Mesclar espaços
           </button>
           <button onClick={() => setUnmergeMode(true)}
-            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors">
+            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/20 dark:text-gray-300">
             Desmesclar
           </button>
         </>
       )}
       {mergeMode && (
         <>
-          <span className="text-xs text-gray-500 shrink-0">Selecione os espaços</span>
+          <span className="text-xs text-gray-500 shrink-0 dark:text-gray-400">Selecione os espaços</span>
           <button onClick={handleConfirmMerge} disabled={!rectValid}
-            className="text-xs px-3 py-1 rounded-lg bg-violet-600 text-white disabled:opacity-40 hover:bg-violet-700 transition-colors">
+            className="text-xs px-3 py-1 rounded-lg bg-violet-600 text-white disabled:opacity-40 hover:bg-violet-700 transition-colors dark:bg-violet-500 dark:hover:bg-violet-600">
             Confirmar
           </button>
           <button onClick={() => { setSelected([]); setMergeMode(false) }}
-            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors">
+            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/20 dark:text-gray-300">
             Cancelar
           </button>
           {selected.length >= 2 && !rectValid && <span className="text-xs text-red-400">Retângulo contíguo</span>}
@@ -468,7 +469,7 @@ export default function FicharioDetailPage() {
         <>
           <span className="text-xs text-orange-500 shrink-0">Clique num espaço mesclado</span>
           <button onClick={() => setUnmergeMode(false)}
-            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors">
+            className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/20 dark:text-gray-300">
             Encerrar
           </button>
         </>
@@ -499,12 +500,12 @@ export default function FicharioDetailPage() {
             style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}` }}
             className={[
               'rounded-xl border-2 transition-all relative overflow-hidden',
-              hasImage ? 'border-gray-300 bg-gray-100'
-                : isOccupied ? 'bg-violet-400 border-violet-500 shadow-sm'
-                : isMerged ? 'bg-gray-50 border-dashed border-gray-300'
-                : 'bg-white border-gray-200',
-              isSelected ? 'ring-2 ring-violet-500 ring-offset-1 border-violet-400' : '',
-              unmergeMode && isOwner && isMerged ? 'ring-2 ring-orange-400 ring-offset-1 border-orange-300 cursor-pointer hover:ring-orange-500' : '',
+              hasImage ? 'border-gray-300 bg-gray-100 dark:border-white/20 dark:bg-white/10'
+                : isOccupied ? 'bg-violet-400 border-violet-500 shadow-sm dark:bg-violet-500/55'
+                : isMerged ? 'bg-gray-50 border-dashed border-gray-300 dark:bg-white/5 dark:border-white/20'
+                : 'superficie-vidro border-gray-200 backdrop-blur-md dark:border-white/15',
+              isSelected ? 'ring-2 ring-violet-500 ring-offset-1 border-violet-400 dark:ring-offset-[#1C1B33]' : '',
+              unmergeMode && isOwner && isMerged ? 'ring-2 ring-orange-400 ring-offset-1 border-orange-300 cursor-pointer hover:ring-orange-500 dark:ring-offset-[#1C1B33]' : '',
               mergeMode && isOwner ? 'cursor-pointer hover:ring-2 hover:ring-violet-300 hover:ring-offset-1' : '',
               !mergeMode && !unmergeMode ? 'cursor-pointer' : '',
             ].filter(Boolean).join(' ')}
@@ -512,11 +513,11 @@ export default function FicharioDetailPage() {
             {hasImage ? (
               <img src={slot.image_url} alt="" className="absolute inset-0 w-full h-full object-contain" />
             ) : (
-              <span className={`absolute inset-[10%] rounded-lg border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-gray-100'}`} />
+              <span className={`absolute inset-[10%] rounded-lg border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-gray-100 dark:border-white/10'}`} />
             )}
             {isSelected && (
               <span className="absolute inset-0 bg-violet-500/20 flex items-center justify-center">
-                <span className="w-6 h-6 bg-violet-600 rounded-full text-white text-xs flex items-center justify-center font-bold">✓</span>
+                <span className="w-6 h-6 bg-violet-600 rounded-full text-white text-xs flex items-center justify-center font-bold dark:bg-violet-500">✓</span>
               </span>
             )}
           </button>
@@ -527,85 +528,86 @@ export default function FicharioDetailPage() {
 
   const pagination = totalPages > 0 && (
     <div className="shrink-0 flex flex-col gap-1">
-      <div className="bg-gray-200 rounded-xl flex items-center justify-center gap-3 py-2 px-4">
+      <div className="superficie-vidro border border-white/70 rounded-xl flex items-center justify-center gap-3 py-2 px-4 dark:border-white/10 backdrop-blur-md">
         <button onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={page <= 1}
-          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
+          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
           ◀ Anterior
         </button>
         <form onSubmit={e => { e.preventDefault(); const v = parseInt(e.target.elements.p.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }} className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Folha</span>
+          <span className="text-sm text-gray-500 dark:text-gray-400">Folha</span>
           <input name="p" type="number" min="1" max={totalPages} value={page} key={page}
             onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(v) }}
             onBlur={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }}
             onWheel={e => e.target.blur()}
-            className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 shadow-sm" />
-          <span className="text-sm text-gray-500">de {totalPages}</span>
+            className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 shadow-sm bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
+          <span className="text-sm text-gray-500 dark:text-gray-400">de {totalPages}</span>
         </form>
         <button onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={page >= totalPages}
-          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm">
+          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
           Próxima ▶
         </button>
         {isOwner && (
           <button onClick={handleDeleteFolha} disabled={deletingFolha}
-            className="ml-2 px-3 py-1.5 text-sm border border-red-200 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40">
+            className="ml-2 px-3 py-1.5 text-sm border border-red-200 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 dark:border-red-400/40 dark:hover:text-red-400 dark:hover:bg-red-500/10">
             Excluir folha
           </button>
         )}
       </div>
       {deleteMsg && (
-        <p className="text-xs text-center text-red-500">{deleteMsg}</p>
+        <p className="text-xs text-center text-red-500 dark:text-red-400">{deleteMsg}</p>
       )}
     </div>
   )
 
   const addBtn = isOwner && (
     <button onClick={handleAddFolha} disabled={addingFolha}
-      className="shrink-0 w-full py-3 border-2 border-dashed border-violet-200 rounded-2xl text-violet-500 font-semibold hover:border-violet-400 hover:text-violet-700 active:scale-95 transition-all disabled:opacity-50">
+      className="shrink-0 w-full py-3 border-2 border-dashed border-violet-200 rounded-2xl text-violet-500 font-semibold hover:border-violet-400 hover:text-violet-700 active:scale-95 transition-all disabled:opacity-50 dark:border-violet-400/40 dark:text-violet-400 dark:hover:text-violet-300">
       {addingFolha ? 'Adicionando…' : '+ Adicionar folha'}
     </button>
   )
 
   // ── PC layout ─────────────────────────────────────────────────────────────
   if (isPC) return (
-    <div className="h-screen overflow-hidden flex flex-col bg-gray-50">
-      <header className="shrink-0 bg-white shadow-sm">
+    <div className="h-screen overflow-hidden flex flex-col bg-por-do-sol">
+      <header className="shrink-0 superficie-vidro shadow-sm backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
-          <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors text-sm">← Voltar</button>
-          <h1 className="text-xl font-bold text-gray-900">{fichario.name}</h1>
+          <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors text-sm dark:text-gray-500 dark:hover:text-gray-300">← Voltar</button>
+          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{fichario.name}</h1>
           {isOwner
-            ? <button onClick={handleTogglePublic} className="ml-auto text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors">{fichario.is_public ? '🌐 Público' : '🔒 Privado'}</button>
-            : <span className="ml-auto text-xs text-gray-400">Somente leitura</span>
+            ? <button onClick={handleTogglePublic} className="ml-auto text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">{fichario.is_public ? '🌐 Público' : '🔒 Privado'}</button>
+            : <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">Somente leitura</span>
           }
+          <ThemeToggle size="sm" />
         </div>
       </header>
 
       <div className="flex-1 overflow-hidden flex flex-col px-4 py-3 gap-3">
-        <div className="shrink-0 bg-gray-200 rounded-xl px-4 py-2.5 flex items-center gap-4 flex-wrap">
-          <span className="text-xs font-semibold text-gray-600 shrink-0">Formato do fichário:</span>
+        <div className="shrink-0 superficie-vidro border border-white/70 rounded-xl px-4 py-2.5 flex items-center gap-4 flex-wrap dark:border-white/10 backdrop-blur-md">
+          <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato do fichário:</span>
           {isOwner ? (
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-gray-500">Colunas</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400">Colunas</span>
               <input type="number" min="1" max="10" value={cols}
                 onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(v, rows) }}
                 onWheel={e => e.target.blur()}
-                className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200" />
-              <span className="text-gray-400 font-medium">×</span>
-              <span className="text-xs text-gray-500">Linhas</span>
+                className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
+              <span className="text-gray-400 font-medium dark:text-gray-500">×</span>
+              <span className="text-xs text-gray-500 dark:text-gray-400">Linhas</span>
               <input type="number" min="1" max="20" value={rows}
                 onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(cols, v) }}
                 onWheel={e => e.target.blur()}
-                className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200" />
-              <span className="text-xs text-gray-400">= {cols * rows} espaços por folha</span>
+                className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
+              <span className="text-xs text-gray-400 dark:text-gray-500">= {cols * rows} espaços por folha</span>
             </div>
           ) : (
-            <span className="text-xs text-gray-500">{cols} × {rows} = {cols * rows} espaços</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} = {cols * rows} espaços</span>
           )}
           {mergeControls}
         </div>
 
         {totalPages === 0 ? (
           <div className="flex-1 flex items-center justify-center">
-            <p className="text-gray-400 text-sm">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
+            <p className="text-gray-400 text-sm dark:text-gray-500">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-auto">
@@ -635,33 +637,34 @@ export default function FicharioDetailPage() {
 
   // ── Mobile layout ─────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <header className="bg-white shadow-sm shrink-0 sticky top-0 z-10">
+    <div className="min-h-screen bg-por-do-sol flex flex-col">
+      <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
-          <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0">← Voltar</button>
-          <h1 className="text-lg font-bold text-gray-900 flex-1 text-center truncate">{fichario.name}</h1>
+          <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
+          <h1 className="text-lg font-bold text-gray-900 flex-1 text-center truncate dark:text-gray-100">{fichario.name}</h1>
           {isOwner
-            ? <button onClick={handleTogglePublic} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600">{fichario.is_public ? '🌐' : '🔒'}</button>
-            : <span className="shrink-0 text-xs text-gray-400">Leitura</span>
+            ? <button onClick={handleTogglePublic} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300">{fichario.is_public ? '🌐' : '🔒'}</button>
+            : <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">Leitura</span>
           }
+          <ThemeToggle size="sm" />
         </div>
-        <div className="border-t border-gray-100 bg-gray-50 px-4 py-2 flex items-center gap-3 flex-wrap">
-          <span className="text-xs font-semibold text-gray-600 shrink-0">Formato:</span>
+        <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">
+          <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>
           {isOwner ? (
             <div className="flex items-center gap-2 shrink-0">
               <input type="number" min="1" max="10" value={cols}
                 onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(v, rows) }}
                 onWheel={e => e.target.blur()}
-                className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200" />
-              <span className="text-gray-400">×</span>
+                className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
+              <span className="text-gray-400 dark:text-gray-500">×</span>
               <input type="number" min="1" max="20" value={rows}
                 onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(cols, v) }}
                 onWheel={e => e.target.blur()}
-                className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200" />
-              <span className="text-xs text-gray-400">= {cols * rows} espaços</span>
+                className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
+              <span className="text-xs text-gray-400 dark:text-gray-500">= {cols * rows} espaços</span>
             </div>
           ) : (
-            <span className="text-xs text-gray-500">{cols} × {rows}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows}</span>
           )}
           {mergeControls}
         </div>
@@ -670,7 +673,7 @@ export default function FicharioDetailPage() {
       <div ref={mobileWrapRef} className="flex-1 p-2">
         {totalPages === 0 ? (
           <div className="flex items-center justify-center py-20">
-            <p className="text-gray-400 text-sm">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
+            <p className="text-gray-400 text-sm dark:text-gray-500">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
           </div>
         ) : slotGrid}
       </div>

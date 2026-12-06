@@ -9,7 +9,7 @@ export default function PokemonCard({ pokemon, imageUrl, hasCard }) {
   return (
     <div
       onClick={() => navigate(`/pokemon/${pokemon.id}`)}
-      className="relative cursor-pointer rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition-all border border-gray-100 w-full h-full"
+      className="relative cursor-pointer rounded-xl overflow-hidden bg-white dark:bg-[#161A2E] shadow-sm hover:shadow-md transition-all border border-gray-100 w-full h-full dark:border-white/10"
     >
       {hasCard && (
         <span className="absolute top-1.5 right-1.5 bg-green-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full z-10 leading-none">

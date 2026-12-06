@@ -9,34 +9,34 @@ export default function FilterPanel({ searchParams, setSearchParams, collections
   }
 
   return (
-    <div className="bg-gray-200 rounded-xl p-4 flex flex-wrap gap-3 items-end">
+    <div className="superficie-vidro border border-white/70 rounded-xl p-4 flex flex-wrap gap-3 items-end dark:border-white/10 backdrop-blur-md">
       {/* Number range */}
       <div className="flex gap-2 items-center">
-        <label className="text-xs font-medium text-gray-600">#</label>
+        <label className="text-xs font-medium text-gray-600 dark:text-gray-300">#</label>
         <input
           type="number" min="1" max="1025"
           value={searchParams.get('min') || ''}
           placeholder="1"
           onChange={e => set('min', e.target.value)}
-          className="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          className="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
         />
-        <span className="text-gray-400 text-sm">–</span>
+        <span className="text-gray-400 text-sm dark:text-gray-500">–</span>
         <input
           type="number" min="1" max="1025"
           value={searchParams.get('max') || ''}
           placeholder="1025"
           onChange={e => set('max', e.target.value)}
-          className="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          className="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
         />
       </div>
 
       {/* Region */}
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Região</label>
+        <label className="block text-xs font-medium text-gray-600 mb-1 dark:text-gray-300">Região</label>
         <select
           value={searchParams.get('region') || ''}
           onChange={e => set('region', e.target.value)}
-          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
         >
           <option value="">Todas</option>
           {REGIONS.map(r => <option key={r} value={r}>{r}</option>)}
@@ -45,14 +45,14 @@ export default function FilterPanel({ searchParams, setSearchParams, collections
 
       {/* Collection */}
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Coleção</label>
+        <label className="block text-xs font-medium text-gray-600 mb-1 dark:text-gray-300">Coleção</label>
         <input
           type="text"
           value={searchParams.get('collection') || ''}
           onChange={e => set('collection', e.target.value)}
           placeholder="Nome da coleção…"
           list="collection-suggestions"
-          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 w-44"
+          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 w-44 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
         />
         <datalist id="collection-suggestions">
           {collections.map(c => <option key={c} value={c} />)}
@@ -61,11 +61,11 @@ export default function FilterPanel({ searchParams, setSearchParams, collections
 
       {/* Status */}
       <div>
-        <label className="block text-xs font-medium text-gray-600 mb-1">Cartas</label>
+        <label className="block text-xs font-medium text-gray-600 mb-1 dark:text-gray-300">Cartas</label>
         <select
           value={searchParams.get('status') || 'all'}
           onChange={e => set('status', e.target.value)}
-          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
         >
           <option value="all">Todas</option>
           <option value="registered">Com carta</option>
@@ -77,7 +77,7 @@ export default function FilterPanel({ searchParams, setSearchParams, collections
       {hasActiveFilters && (
         <button
           onClick={onClear}
-          className="px-3 py-1.5 text-sm font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+          className="px-3 py-1.5 text-sm font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors dark:text-red-400 dark:border-red-400/40 dark:hover:bg-red-500/10"
         >
           Limpar filtros
         </button>

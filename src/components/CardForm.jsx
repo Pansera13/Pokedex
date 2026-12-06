@@ -66,9 +66,9 @@ export default function CardForm({ pokemon, card, onSave, onCancel }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white px-6 pt-6 pb-4 border-b border-gray-100">
-          <h2 className="text-lg font-bold text-gray-900">
+      <div className="card-por-do-sol rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+        <div className="sticky top-0 bg-white/80 px-6 pt-6 pb-4 border-b border-gray-100 dark:bg-[#151829]/90 backdrop-blur dark:border-white/10">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">
             {card ? 'Editar carta' : 'Adicionar carta'} — {pokemon.name}
           </h2>
         </div>
@@ -76,7 +76,7 @@ export default function CardForm({ pokemon, card, onSave, onCancel }) {
         <form onSubmit={handleSubmit} className="px-6 py-4 flex flex-col gap-4">
           {/* Image upload */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Imagem da carta</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2 dark:text-gray-300">Imagem da carta</label>
             {imageUrl && (
               <img src={imageUrl} alt="Preview" className="w-32 rounded-lg mb-3 shadow-sm" />
             )}
@@ -91,7 +91,7 @@ export default function CardForm({ pokemon, card, onSave, onCancel }) {
               type="button"
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
-              className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+              className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10"
             >
               {uploading ? 'Enviando...' : imageUrl ? 'Trocar imagem' : 'Selecionar imagem'}
             </button>
@@ -99,23 +99,23 @@ export default function CardForm({ pokemon, card, onSave, onCancel }) {
 
           {/* Collection */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Coleção</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Coleção</label>
             <input
               type="text"
               value={collection}
               onChange={e => setCollection(e.target.value)}
               placeholder="ex: Base Set, Scarlet & Violet..."
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
             />
           </div>
 
           {/* Language */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Idioma</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Idioma</label>
             <select
               value={language}
               onChange={e => setLanguage(e.target.value)}
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
             >
               <option value="">Selecionar...</option>
               {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
@@ -124,11 +124,11 @@ export default function CardForm({ pokemon, card, onSave, onCancel }) {
 
           {/* Rarity */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Raridade</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Raridade</label>
             <select
               value={rarity}
               onChange={e => setRarity(e.target.value)}
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
             >
               <option value="">Selecionar...</option>
               {RARITIES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
@@ -137,13 +137,13 @@ export default function CardForm({ pokemon, card, onSave, onCancel }) {
 
           {/* Notes */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Notas</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Notas</label>
             <textarea
               value={notes}
               onChange={e => setNotes(e.target.value)}
               rows={3}
               placeholder="Observações sobre a carta..."
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 resize-none"
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 resize-none bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
             />
           </div>
 
@@ -152,14 +152,14 @@ export default function CardForm({ pokemon, card, onSave, onCancel }) {
             <button
               type="submit"
               disabled={saving || uploading}
-              className="flex-1 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+              className="flex-1 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 dark:bg-blue-500 dark:hover:bg-blue-600"
             >
               {saving ? 'Salvando...' : 'Salvar'}
             </button>
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 py-2 border border-gray-200 text-gray-600 font-semibold rounded-lg hover:bg-gray-50 transition-colors"
+              className="flex-1 py-2 border border-gray-200 text-gray-600 font-semibold rounded-lg hover:bg-gray-50 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
             >
               Cancelar
             </button>
