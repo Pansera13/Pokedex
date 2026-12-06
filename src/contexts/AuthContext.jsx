@@ -3,25 +3,65 @@ import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext(null)
 
+async function loadProfile(userId, userMeta) {
+  // Upsert garante que usuários existentes (antes do trigger) tenham linha em profiles
+  if (userMeta?.display_name) {
+    await supabase.from('profiles').upsert(
+      { id: userId, display_name: userMeta.display_name },
+      { onConflict: 'id', ignoreDuplicates: false }
+    )
+  }
+
+  const { data } = await supabase
+    .from('profiles')
+    .select('display_name, avatar_url')
+    .eq('id', userId)
+    .single()
+
+  if (!data) return null
+
+  let avatarSignedUrl = null
+  if (data.avatar_url) {
+    const { data: signed } = await supabase.storage
+      .from('avatars')
+      .createSignedUrl(data.avatar_url, 60 * 60 * 24 * 7)
+    avatarSignedUrl = signed?.signedUrl ?? null
+  }
+
+  return { display_name: data.display_name, avatar_url: data.avatar_url, avatarSignedUrl }
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [profile, setProfile] = useState(null)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session)
+      if (session?.user) {
+        const p = await loadProfile(session.user.id, session.user.user_metadata)
+        setProfile(p)
+      }
       setLoading(false)
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       setSession(session)
+      if (event === 'SIGNED_IN' && session?.user) {
+        const p = await loadProfile(session.user.id, session.user.user_metadata)
+        setProfile(p)
+      }
+      if (event === 'SIGNED_OUT') {
+        setProfile(null)
+      }
     })
 
     return () => subscription.unsubscribe()
   }, [])
 
   return (
-    <AuthContext.Provider value={{ session, loading }}>
+    <AuthContext.Provider value={{ session, loading, profile, setProfile }}>
       {children}
     </AuthContext.Provider>
   )

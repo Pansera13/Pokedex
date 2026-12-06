@@ -8,6 +8,7 @@ import HomePage from './pages/HomePage'
 import FichariosPage from './pages/FichariosPage'
 import NewFicharioPage from './pages/NewFicharioPage'
 import FicharioDetailPage from './pages/FicharioDetailPage'
+import ProfilePage from './pages/ProfilePage'
 import AuthGuard from './components/AuthGuard'
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/ficharios" element={<FichariosPage />} />
         <Route path="/ficharios/new" element={<NewFicharioPage />} />
         <Route path="/ficharios/:id" element={<FicharioDetailPage />} />
+        <Route path="/perfil" element={<ProfilePage />} />
       </Route>
     </Routes>
   )
