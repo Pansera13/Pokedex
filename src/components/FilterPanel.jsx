@@ -46,14 +46,17 @@ export default function FilterPanel({ searchParams, setSearchParams, collections
       {/* Collection */}
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1">Coleção</label>
-        <select
+        <input
+          type="text"
           value={searchParams.get('collection') || ''}
           onChange={e => set('collection', e.target.value)}
-          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200"
-        >
-          <option value="">Todas</option>
-          {collections.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+          placeholder="Nome da coleção…"
+          list="collection-suggestions"
+          className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 w-44"
+        />
+        <datalist id="collection-suggestions">
+          {collections.map(c => <option key={c} value={c} />)}
+        </datalist>
       </div>
 
       {/* Status */}

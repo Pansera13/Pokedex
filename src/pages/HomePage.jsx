@@ -31,18 +31,19 @@ export default function HomePage() {
         <p className="text-gray-500 text-sm mb-2">Escolha o modo de visualização</p>
 
         <button
-          onClick={() => navigate('/pc')}
+          onClick={() => navigate('/ficharios?mode=pc')}
           className="w-full max-w-xs py-5 bg-blue-600 text-white text-lg font-semibold rounded-2xl hover:bg-blue-700 active:scale-95 transition-all shadow-md"
         >
           🖥️ Pokédex PC
         </button>
 
         <button
-          onClick={() => navigate('/mobile')}
+          onClick={() => navigate('/ficharios?mode=mobile')}
           className="w-full max-w-xs py-5 bg-emerald-600 text-white text-lg font-semibold rounded-2xl hover:bg-emerald-700 active:scale-95 transition-all shadow-md"
         >
           📱 Pokédex Mobile
         </button>
+
       </div>
     </div>
   )

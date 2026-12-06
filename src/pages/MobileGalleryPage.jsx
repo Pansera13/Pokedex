@@ -1,36 +1,167 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
+import { useAuth } from '../contexts/AuthContext'
+import { useUserSettings } from '../hooks/useUserSettings'
+
+const CARD_RATIO = 88 / 63
+const EXTRA_COLS = 3
+
+function toRC(idx) { return [Math.floor(idx / EXTRA_COLS), idx % EXTRA_COLS] }
+
+function validateRect(selected) {
+  if (selected.length < 2) return { valid: false }
+  const rcs = selected.map(toRC)
+  const minR = Math.min(...rcs.map(([r]) => r))
+  const maxR = Math.max(...rcs.map(([r]) => r))
+  const minC = Math.min(...rcs.map(([, c]) => c))
+  const maxC = Math.max(...rcs.map(([, c]) => c))
+  if (selected.length !== (maxR - minR + 1) * (maxC - minC + 1)) return { valid: false }
+  return { valid: true, minR, minC, maxR, maxC }
+}
+
+function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge }) {
+  const [mergeMode, setMergeMode] = useState(false)
+  const [selected, setSelected] = useState([])
+  const { valid: rectValid } = validateRect(selected)
+
+  function handleClick(si) {
+    const slot = folha[si]
+    if (mergeMode) {
+      if (slot === null) return
+      setSelected(prev => prev.includes(si) ? prev.filter(i => i !== si) : [...prev, si])
+      return
+    }
+    if (slot === null) return
+    if (slot.colspan > 1 || slot.rowspan > 1) {
+      onUnmerge(folhaIdx, si, slot)
+    } else {
+      onToggle(folhaIdx, si)
+    }
+  }
+
+  function confirmMerge() {
+    const result = validateRect(selected)
+    if (!result.valid) return
+    onMerge(folhaIdx, selected, result)
+    setSelected([])
+    setMergeMode(false)
+  }
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-3">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs text-gray-400">Folha extra {folhaIdx + 1}</p>
+        {!mergeMode ? (
+          <button onClick={() => setMergeMode(true)} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors">Mesclar</button>
+        ) : (
+          <div className="flex gap-2 items-center">
+            {selected.length >= 2 && !rectValid && <span className="text-xs text-red-400">Retângulo</span>}
+            <button onClick={confirmMerge} disabled={!rectValid} className="text-xs px-2 py-0.5 rounded-lg bg-violet-600 text-white disabled:opacity-40 hover:bg-violet-700 transition-colors">Confirmar</button>
+            <button onClick={() => { setSelected([]); setMergeMode(false) }} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors">Cancelar</button>
+          </div>
+        )}
+      </div>
+      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${EXTRA_COLS}, 1fr)` }}>
+        {folha.map((slot, si) => slot === null ? null : (
+          <button
+            key={si}
+            onClick={() => handleClick(si)}
+            style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}`, aspectRatio: `${63 * slot.colspan} / ${88 * slot.rowspan}` }}
+            className={[
+              'rounded-lg border-2 transition-colors relative overflow-hidden',
+              slot.occupied ? 'bg-violet-400 border-violet-500' : 'bg-white border-gray-200 hover:border-violet-300',
+              selected.includes(si) ? 'ring-2 ring-violet-500 ring-offset-1' : '',
+            ].filter(Boolean).join(' ')}
+          >
+            <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${slot.occupied ? 'border-violet-300/50' : 'border-gray-100'}`} />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export default function MobileGalleryPage() {
   const navigate = useNavigate()
+  const { session } = useAuth()
+  const [userSettings, updateUserSettings] = useUserSettings(session?.user?.id)
   const [searchParams, setSearchParams] = useSearchParams()
   const [cardMap, setCardMap] = useState({})
   const [collections, setCollections] = useState([])
   const [loading, setLoading] = useState(true)
   const [showFilters, setShowFilters] = useState(false)
+  const contentRef = useRef(null)
+  const [containerWidth, setContainerWidth] = useState(0)
+
+  const FOLHAS_KEY = `pokedex-folhas-${session?.user?.id}`
+  const [extraFolhas, setExtraFolhas] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(`pokedex-folhas-${session?.user?.id}`) || '[]') } catch { return [] }
+  })
+  const saveExtraFolhas = useCallback(next => {
+    setExtraFolhas(next)
+    localStorage.setItem(FOLHAS_KEY, JSON.stringify(next))
+  }, [FOLHAS_KEY])
+
+  function addFolha() {
+    saveExtraFolhas([...extraFolhas, Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))])
+  }
+  function toggleSlot(fi, si) {
+    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, j) => j !== si ? s : { ...s, occupied: !s.occupied })))
+  }
+  function mergeSlots(fi, selectedIndices, { minR, minC, maxR, maxC }) {
+    const colspan = maxC - minC + 1
+    const rowspan = maxR - minR + 1
+    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, si) => {
+      if (s === null) return null
+      const [r, c] = toRC(si)
+      if (r < minR || r > maxR || c < minC || c > maxC) return s
+      if (r === minR && c === minC) return { occupied: false, colspan, rowspan }
+      return null
+    })))
+  }
+  function unmergeSlots(fi, masterIdx, masterSlot) {
+    const [masterR, masterC] = toRC(masterIdx)
+    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, si) => {
+      const [r, c] = toRC(si)
+      if (si === masterIdx) return { occupied: false, colspan: 1, rowspan: 1 }
+      if (r >= masterR && r < masterR + masterSlot.rowspan && c >= masterC && c < masterC + masterSlot.colspan)
+        return { occupied: false, colspan: 1, rowspan: 1 }
+      return s
+    })))
+  }
+
+  const savedCols = userSettings.mobile?.cols ?? 2
+  const savedRows = userSettings.mobile?.rows ?? 4
+  const cols = Math.max(1, Math.min(10, parseInt(searchParams.get('cols') || String(savedCols))))
+  const rows = Math.max(1, Math.min(20, parseInt(searchParams.get('rows') || String(savedRows))))
+  const perPage = cols * rows
+  const page = Math.max(1, parseInt(searchParams.get('page') || '1'))
+
+  useEffect(() => {
+    if (!contentRef.current) return
+    const obs = new ResizeObserver(entries => setContainerWidth(entries[0].contentRect.width))
+    obs.observe(contentRef.current)
+    return () => obs.disconnect()
+  }, [])
+
+  const GAP = 8
+  const cardWidth = containerWidth > 0 ? (containerWidth - GAP * (cols - 1)) / cols : 0
+  const cardHeight = cardWidth * CARD_RATIO
 
   useEffect(() => {
     async function load() {
-      const { data } = await supabase
-        .from('cards')
-        .select('pokemon_id, image_url, collection, is_featured')
-
+      const { data } = await supabase.from('cards').select('pokemon_id, image_url, collection, is_featured')
       const map = {}
       const colSet = new Set()
-
       data?.forEach(c => {
         if (c.collection) colSet.add(c.collection)
-        if (c.is_featured) {
-          map[c.pokemon_id] = { imageUrl: c.image_url, collection: c.collection }
-        } else if (!map[c.pokemon_id]) {
-          map[c.pokemon_id] = { imageUrl: null, collection: c.collection }
-        }
+        if (c.is_featured) map[c.pokemon_id] = { imageUrl: c.image_url, collection: c.collection }
+        else if (!map[c.pokemon_id]) map[c.pokemon_id] = { imageUrl: null, collection: c.collection }
       })
-
       setCardMap(map)
       setCollections([...colSet].sort())
       setLoading(false)
@@ -43,89 +174,103 @@ export default function MobileGalleryPage() {
   const region = searchParams.get('region') || ''
   const collection = searchParams.get('collection') || ''
   const status = searchParams.get('status') || 'all'
+  const hasActiveFilters = region || collection || status !== 'all' || minNum !== 1 || maxNum !== 1025
 
-  const hasActiveFilters =
-    region || collection || status !== 'all' || minNum !== 1 || maxNum !== 1025
+  const filtered = useMemo(() => pokemonData.filter(p => {
+    if (p.id < minNum || p.id > maxNum) return false
+    if (region && p.region !== region) return false
+    const card = cardMap[p.id]
+    if (status === 'registered' && !card) return false
+    if (status === 'unregistered' && card) return false
+    if (collection && card?.collection !== collection) return false
+    return true
+  }), [cardMap, minNum, maxNum, region, collection, status])
 
-  const filtered = useMemo(() => {
-    return pokemonData.filter(p => {
-      if (p.id < minNum || p.id > maxNum) return false
-      if (region && p.region !== region) return false
-      const card = cardMap[p.id]
-      const hasCard = !!card
-      if (status === 'registered' && !hasCard) return false
-      if (status === 'unregistered' && hasCard) return false
-      if (collection && card?.collection !== collection) return false
-      return true
-    })
-  }, [cardMap, minNum, maxNum, region, collection, status])
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage))
+  const currentPage = Math.min(page, totalPages)
+  const pageItems = useMemo(() => filtered.slice((currentPage - 1) * perPage, currentPage * perPage), [filtered, currentPage, perPage])
 
-  const setFilterParams = (next) => {
+  const setPage = p => {
+    const next = new URLSearchParams(searchParams)
+    next.set('page', String(Math.max(1, Math.min(p, totalPages))))
     setSearchParams(next)
   }
+  const setGridFormat = (c, r) => {
+    const cc = Math.max(1, Math.min(10, c)); const rr = Math.max(1, Math.min(20, r))
+    updateUserSettings({ mobile: { cols: cc, rows: rr } })
+    const next = new URLSearchParams(searchParams)
+    next.set('cols', String(cc)); next.set('rows', String(rr)); next.set('page', '1')
+    setSearchParams(next)
+  }
+  const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <header className="bg-white shadow-sm shrink-0 sticky top-0 z-10">
         <div className="px-4 py-3 flex items-center gap-3">
-          <button
-            onClick={() => navigate('/')}
-            className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0"
-          >
-            ← Início
-          </button>
+          <button onClick={() => navigate('/ficharios?mode=mobile')} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0">← Voltar</button>
           <h1 className="text-lg font-bold text-gray-900 flex-1 text-center">Pokédex Mobile</h1>
-          <span className="text-sm text-gray-400 shrink-0">
-            {loading ? '...' : `${filtered.length} / 1025`}
-          </span>
-          <button
-            onClick={() => setShowFilters(v => !v)}
-            className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${
-              showFilters
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'text-gray-600 border-gray-300 hover:bg-gray-100'
-            }`}
-          >
+          <span className="text-sm text-gray-400 shrink-0">{loading ? '...' : `${filtered.length} / 1025`}</span>
+          <button onClick={() => setShowFilters(v => !v)} className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${showFilters ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-600 border-gray-300 hover:bg-gray-100'}`}>
             Filtros {hasActiveFilters ? '●' : ''}
           </button>
         </div>
 
         {showFilters && (
           <div className="border-t border-gray-100 px-4 py-3">
-            <FilterPanel
-              searchParams={searchParams}
-              setSearchParams={setFilterParams}
-              collections={collections}
-              hasActiveFilters={!!hasActiveFilters}
-              onClear={() => setSearchParams(new URLSearchParams())}
+            <FilterPanel searchParams={searchParams} setSearchParams={setFilterParams} collections={collections} hasActiveFilters={!!hasActiveFilters}
+              onClear={() => { const next = new URLSearchParams(); next.set('cols', String(cols)); next.set('rows', String(rows)); setSearchParams(next) }}
             />
           </div>
         )}
+
+        <div className="border-t border-gray-100 bg-gray-50 px-4 py-2 flex items-center gap-3 overflow-x-auto">
+          <span className="text-xs font-semibold text-gray-600 shrink-0">Formato:</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs text-gray-500">Colunas</span>
+            <input type="number" min="1" max="10" value={cols} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(v, rows) }} onWheel={e => e.target.blur()} className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200" />
+            <span className="text-gray-400">×</span>
+            <span className="text-xs text-gray-500">Linhas</span>
+            <input type="number" min="1" max="20" value={rows} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(cols, v) }} onWheel={e => e.target.blur()} className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200" />
+            <span className="text-xs text-gray-400 shrink-0">= {perPage} por pág.</span>
+          </div>
+        </div>
       </header>
 
-      <div className="flex-1 p-2">
+      <div ref={contentRef} className="flex-1 p-2 overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-20 text-gray-400 text-sm">
-            Carregando...
-          </div>
+          <div className="flex items-center justify-center py-20 text-gray-400 text-sm">Carregando...</div>
         ) : filtered.length === 0 ? (
-          <p className="text-center text-gray-400 py-16 text-sm">
-            Nenhum Pokémon encontrado com esses filtros.
-          </p>
+          <p className="text-center text-gray-400 py-16 text-sm">Nenhum Pokémon encontrado com esses filtros.</p>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
-            {filtered.map(pokemon => (
-              <div key={pokemon.id} className="aspect-[63/88]">
-                <PokemonCard
-                  pokemon={pokemon}
-                  imageUrl={cardMap[pokemon.id]?.imageUrl}
-                  hasCard={!!cardMap[pokemon.id]}
-                />
+          <>
+            <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: `${GAP}px` }}>
+              {pageItems.map(pokemon => (
+                <div key={pokemon.id} style={{ height: cardHeight > 0 ? `${cardHeight}px` : undefined }}>
+                  <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} />
+                </div>
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-center gap-3 py-2 px-4 bg-gray-200 rounded-xl">
+                <button onClick={() => setPage(currentPage - 1)} disabled={currentPage <= 1} className="px-3 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 transition-colors shadow-sm">◀</button>
+                <span className="text-sm text-gray-500">{currentPage} / {totalPages}</span>
+                <button onClick={() => setPage(currentPage + 1)} disabled={currentPage >= totalPages} className="px-3 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 transition-colors shadow-sm">▶</button>
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </div>
+
+      {/* Extra blank folhas */}
+      {extraFolhas.length > 0 && (
+        <div className="px-2 pb-4 flex flex-col gap-3">
+          {extraFolhas.map((folha, fi) => (
+            <ExtraFolhaCard key={fi} folha={folha} folhaIdx={fi} onToggle={toggleSlot} onMerge={mergeSlots} onUnmerge={unmergeSlots} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

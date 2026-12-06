@@ -1,1 +1,17 @@
 @import "tailwindcss";
+
+/* Fundo padrão das telas: branco (topo direito) → pôr do sol (baixo esquerdo).
+   Mesmo estilo "Fundo/Pôr do sol" do Figma. */
+@utility bg-por-do-sol {
+  background: linear-gradient(to bottom left, #FFFFFF 0%, #FFE8D6 45%, #FFB88C 75%, #FF8A65 100%);
+}
+
+/* Card de vidro sobre o fundo pôr do sol: mesmo degradê clareado, borda branca e sombra flutuante.
+   Mesmos estilos "Card/Vidro pôr do sol", "Card/Borda vidro" e "Sombra/Card flutuante" do Figma. */
+@utility card-por-do-sol {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.55)),
+    linear-gradient(to bottom left, #FFFFFF 0%, #FFE8D6 45%, #FFB88C 75%, #FF8A65 100%);
+  border: 1px solid rgb(255 255 255 / 0.9);
+  box-shadow: 0 12px 32px -4px rgb(153 64 26 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+}

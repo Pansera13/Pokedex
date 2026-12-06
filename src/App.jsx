@@ -5,6 +5,9 @@ import PokemonDetailPage from './pages/PokemonDetailPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import HomePage from './pages/HomePage'
+import FichariosPage from './pages/FichariosPage'
+import NewFicharioPage from './pages/NewFicharioPage'
+import FicharioDetailPage from './pages/FicharioDetailPage'
 import AuthGuard from './components/AuthGuard'
 
 export default function App() {
@@ -17,6 +20,9 @@ export default function App() {
         <Route path="/pc" element={<GalleryPage />} />
         <Route path="/mobile" element={<MobileGalleryPage />} />
         <Route path="/pokemon/:id" element={<PokemonDetailPage />} />
+        <Route path="/ficharios" element={<FichariosPage />} />
+        <Route path="/ficharios/new" element={<NewFicharioPage />} />
+        <Route path="/ficharios/:id" element={<FicharioDetailPage />} />
       </Route>
     </Routes>
   )

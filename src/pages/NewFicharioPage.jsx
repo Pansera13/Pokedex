@@ -1,0 +1,141 @@
+import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
+
+export default function NewFicharioPage() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const mode = searchParams.get('mode') || 'pc'
+  const { session } = useAuth()
+
+  const [name, setName] = useState('')
+  const [isPublic, setIsPublic] = useState(false)
+  const [cols, setCols] = useState(3)
+  const [rows, setRows] = useState(3)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const clampCols = v => Math.max(1, Math.min(10, v))
+  const clampRows = v => Math.max(1, Math.min(20, v))
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    if (!name.trim()) { setError('O nome é obrigatório.'); return }
+    setSaving(true)
+    const { data, error: err } = await supabase
+      .from('ficharios')
+      .insert({ user_id: session.user.id, name: name.trim(), is_public: isPublic, cols, rows })
+      .select('id')
+      .single()
+    if (err) { setError('Erro ao criar fichário. Tente novamente.'); setSaving(false); return }
+    navigate(`/ficharios/${data.id}?mode=${mode}`, { replace: true })
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      <header className="bg-white shadow-sm shrink-0">
+        <div className="px-4 py-3 flex items-center gap-3">
+          <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors">
+            ← Voltar
+          </button>
+          <h1 className="text-xl font-bold text-gray-900">Novo Fichário</h1>
+        </div>
+      </header>
+
+      <div className="flex-1 flex flex-col items-center justify-center p-6">
+        <form onSubmit={handleSubmit} className="w-full max-w-sm flex flex-col gap-5">
+
+          {/* Name */}
+          <div className="flex flex-col gap-1">
+            <label className="text-sm font-semibold text-gray-700">Nome</label>
+            <input
+              type="text"
+              value={name}
+              onChange={e => { setName(e.target.value); setError('') }}
+              placeholder="Ex: Cartas raras, Moedas…"
+              className="border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-300"
+            />
+            {error && <p className="text-xs text-red-500">{error}</p>}
+          </div>
+
+          {/* Grid format */}
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-semibold text-gray-700">Formato da folha</label>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-gray-500">Colunas</span>
+                <input
+                  type="number" min="1" max="10"
+                  value={cols}
+                  onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCols(clampCols(v)) }}
+                  onWheel={e => e.target.blur()}
+                  className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200"
+                />
+              </div>
+              <span className="text-gray-400 font-medium">×</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-gray-500">Linhas</span>
+                <input
+                  type="number" min="1" max="20"
+                  value={rows}
+                  onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setRows(clampRows(v)) }}
+                  onWheel={e => e.target.blur()}
+                  className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200"
+                />
+              </div>
+              <span className="text-xs text-gray-400 ml-1">= {cols * rows} espaços</span>
+            </div>
+
+            {/* Preview */}
+            <div className="bg-white border border-gray-100 rounded-xl p-3">
+              <p className="text-xs text-gray-400 mb-2">Pré-visualização</p>
+              <div
+                className="grid gap-1"
+                style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+              >
+                {Array.from({ length: cols * rows }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="bg-gray-100 rounded border border-gray-200"
+                    style={{ aspectRatio: '63 / 88' }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Visibility */}
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-semibold text-gray-700">Visibilidade</label>
+            <div className="flex gap-3">
+              <button
+                type="button" onClick={() => setIsPublic(false)}
+                className={`flex-1 py-3 rounded-xl text-sm font-semibold border-2 transition-colors ${
+                  !isPublic ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-gray-200 bg-white text-gray-500'
+                }`}
+              >
+                🔒 Privado
+              </button>
+              <button
+                type="button" onClick={() => setIsPublic(true)}
+                className={`flex-1 py-3 rounded-xl text-sm font-semibold border-2 transition-colors ${
+                  isPublic ? 'border-violet-500 bg-violet-50 text-violet-700' : 'border-gray-200 bg-white text-gray-500'
+                }`}
+              >
+                🌐 Público
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit" disabled={saving}
+            className="w-full py-4 bg-violet-600 text-white font-bold rounded-2xl hover:bg-violet-700 active:scale-95 transition-all shadow disabled:opacity-50"
+          >
+            {saving ? 'Criando…' : 'Criar Fichário'}
+          </button>
+        </form>
+      </div>
+    </div>
+  )
+}
