@@ -283,10 +283,12 @@ export default function MobileGalleryPage() {
   const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
 
   function handleCardScanned(prefill) {
+    setShowScanner(false)
     if (prefill?.pokemonId) {
       navigate(`/pokemon/${prefill.pokemonId}`, { state: { prefill } })
+    } else {
+      alert('Carta identificada, mas não encontrada na Pokédex. Tente buscar pelo nome manualmente.')
     }
-    setShowScanner(false)
   }
 
   return (

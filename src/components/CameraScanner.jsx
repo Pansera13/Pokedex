@@ -235,6 +235,12 @@ export default function CameraScanner({ onCardScanned, onClose }) {
     setApplying(card.id)
     try {
       const details = await getCardDetails(card)
+      // TCGdex nem sempre retorna dexId — tenta casar pelo nome no pokemonData local
+      if (!details.pokemonId) {
+        const cardNorm = normalize(card.name)
+        const found = pokemonData.find(p => normalize(p.name) === cardNorm)
+        if (found) details.pokemonId = found.id
+      }
       onCardScanned(details)
       stopStream()
     } finally {
