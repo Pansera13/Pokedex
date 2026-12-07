@@ -3,15 +3,29 @@ const API = 'https://api.tcgdex.net/v2'
 
 const stripZeros = n => String(n ?? '').trim().replace(/^0+(?=\d)/, '').toLowerCase()
 
-async function get(path) {
-  const res = await fetch(`${API}${path}`)
-  if (!res.ok) return null
-  return res.json()
+// Tenta de novo em falhas de rede passageiras (celular voltando do segundo plano, troca de Wi-Fi/4G)
+async function get(path, retries = 2) {
+  try {
+    const res = await fetch(`${API}${path}`)
+    if (res.ok) return res.json()
+    if (res.status < 500 && res.status !== 429) return null
+  } catch (err) {
+    if (retries === 0) throw err
+  }
+  if (retries === 0) return null
+  await new Promise(r => setTimeout(r, 600))
+  return get(path, retries - 1)
 }
 
 const setsCache = {}
 function getSets(lang) {
-  setsCache[lang] ??= get(`/${lang}/sets`).then(sets => new Map((sets ?? []).map(s => [s.id, s])))
+  // Uma falha não pode ficar guardada no cache: senão todas as buscas seguintes dão erro até recarregar a página
+  setsCache[lang] ??= get(`/${lang}/sets`)
+    .then(sets => {
+      if (!sets) throw new Error('sets indisponíveis')
+      return new Map(sets.map(s => [s.id, s]))
+    })
+    .catch(err => { delete setsCache[lang]; throw err })
   return setsCache[lang]
 }
 
