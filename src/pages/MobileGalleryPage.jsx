@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
@@ -6,8 +6,11 @@ import ThemeToggle from '../components/ThemeToggle'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
 import CardSearch from '../components/CardSearch'
+import CameraScanner from '../components/CameraScanner'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
+
+const HAS_CAMERA = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
 const CARD_RATIO = 88 / 63
 const EXTRA_COLS = 3
@@ -25,7 +28,7 @@ function validateRect(selected) {
   return { valid: true, minR, minC, maxR, maxC }
 }
 
-function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge }) {
+function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge, onDelete }) {
   const [mergeMode, setMergeMode] = useState(false)
   const [selected, setSelected] = useState([])
   const { valid: rectValid } = validateRect(selected)
@@ -58,7 +61,10 @@ function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge }) {
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs text-gray-400 dark:text-gray-500">Folha extra {folhaIdx + 1}</p>
         {!mergeMode ? (
-          <button onClick={() => setMergeMode(true)} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors dark:bg-white/10 dark:hover:bg-white/15 dark:text-gray-400">Mesclar</button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setMergeMode(true)} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors dark:bg-white/10 dark:hover:bg-white/15 dark:text-gray-400">Mesclar</button>
+            <button onClick={() => onDelete(folhaIdx)} className="text-xs px-2 py-0.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 transition-colors dark:hover:text-red-400 dark:hover:bg-red-500/10">Excluir</button>
+          </div>
         ) : (
           <div className="flex gap-2 items-center">
             {selected.length >= 2 && !rectValid && <span className="text-xs text-red-400">Retângulo</span>}
@@ -99,41 +105,111 @@ export default function MobileGalleryPage() {
   const contentRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
 
-  const FOLHAS_KEY = `pokedex-folhas-${session?.user?.id}`
-  const [extraFolhas, setExtraFolhas] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(`pokedex-folhas-${session?.user?.id}`) || '[]') } catch { return [] }
-  })
-  const saveExtraFolhas = useCallback(next => {
-    setExtraFolhas(next)
-    localStorage.setItem(FOLHAS_KEY, JSON.stringify(next))
-  }, [FOLHAS_KEY])
+  const [extraFicharioId, setExtraFicharioId] = useState(null)
+  const [extraFolhas, setExtraFolhas] = useState([])
+  const [extraIsPublic, setExtraIsPublic] = useState(false)
+  const [showScanner, setShowScanner] = useState(false)
 
-  function addFolha() {
-    saveExtraFolhas([...extraFolhas, Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))])
+  useEffect(() => {
+    const MARKER = '__pokedex_extra__'
+    const LEGACY_KEY = `pokedex-folhas-${session.user.id}`
+    async function initExtra() {
+      let { data: fich } = await supabase
+        .from('ficharios')
+        .select('id, is_public')
+        .eq('user_id', session.user.id)
+        .eq('name', MARKER)
+        .maybeSingle()
+      let isNew = false
+      if (!fich) {
+        const { data } = await supabase
+          .from('ficharios')
+          .insert({ user_id: session.user.id, name: MARKER, is_public: false, cols: 3, rows: 3 })
+          .select('id, is_public')
+          .single()
+        fich = data
+        isNew = true
+      }
+      if (!fich) return
+      setExtraFicharioId(fich.id)
+      setExtraIsPublic(fich.is_public ?? false)
+      if (isNew) {
+        try {
+          const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || '[]')
+          if (Array.isArray(legacy) && legacy.length > 0) {
+            const { data: migrated } = await supabase
+              .from('folhas')
+              .insert(legacy.map((slots, i) => ({ fichario_id: fich.id, position: i, slots })))
+              .select('id, position, slots')
+            setExtraFolhas(migrated || [])
+            localStorage.removeItem(LEGACY_KEY)
+            return
+          }
+        } catch {}
+      }
+      const { data: fl } = await supabase
+        .from('folhas')
+        .select('id, position, slots')
+        .eq('fichario_id', fich.id)
+        .order('position', { ascending: true })
+      setExtraFolhas(fl || [])
+    }
+    initExtra()
+  }, [session.user.id])
+
+  async function addFolha() {
+    if (!extraFicharioId) return
+    const newSlots = Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))
+    const { data } = await supabase
+      .from('folhas')
+      .insert({ fichario_id: extraFicharioId, position: extraFolhas.length, slots: newSlots })
+      .select('id, position, slots')
+      .single()
+    if (data) setExtraFolhas(prev => [...prev, data])
   }
-  function toggleSlot(fi, si) {
-    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, j) => j !== si ? s : { ...s, occupied: !s.occupied })))
+  async function toggleSlot(fi, si) {
+    const f = extraFolhas[fi]
+    const newSlots = f.slots.map((s, j) => j !== si ? s : { ...s, occupied: !s.occupied })
+    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
+    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
   }
-  function mergeSlots(fi, selectedIndices, { minR, minC, maxR, maxC }) {
+  async function mergeSlots(fi, selectedIndices, { minR, minC, maxR, maxC }) {
+    const f = extraFolhas[fi]
     const colspan = maxC - minC + 1
     const rowspan = maxR - minR + 1
-    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, si) => {
+    const newSlots = f.slots.map((s, si) => {
       if (s === null) return null
       const [r, c] = toRC(si)
       if (r < minR || r > maxR || c < minC || c > maxC) return s
       if (r === minR && c === minC) return { occupied: false, colspan, rowspan }
       return null
-    })))
+    })
+    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
+    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
   }
-  function unmergeSlots(fi, masterIdx, masterSlot) {
+  async function unmergeSlots(fi, masterIdx, masterSlot) {
+    const f = extraFolhas[fi]
     const [masterR, masterC] = toRC(masterIdx)
-    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, si) => {
+    const newSlots = f.slots.map((s, si) => {
       const [r, c] = toRC(si)
       if (si === masterIdx) return { occupied: false, colspan: 1, rowspan: 1 }
       if (r >= masterR && r < masterR + masterSlot.rowspan && c >= masterC && c < masterC + masterSlot.colspan)
         return { occupied: false, colspan: 1, rowspan: 1 }
       return s
-    })))
+    })
+    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
+    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
+  }
+  async function deleteExtraFolha(fi) {
+    const f = extraFolhas[fi]
+    setExtraFolhas(prev => prev.filter((_, i) => i !== fi))
+    await supabase.from('folhas').delete().eq('id', f.id)
+  }
+  async function handleToggleExtraPublic() {
+    if (!extraFicharioId) return
+    const next = !extraIsPublic
+    setExtraIsPublic(next)
+    await supabase.from('ficharios').update({ is_public: next }).eq('id', extraFicharioId)
   }
 
   const savedCols = userSettings.mobile?.cols ?? 2
@@ -206,6 +282,13 @@ export default function MobileGalleryPage() {
   }
   const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
 
+  function handleCardScanned(prefill) {
+    if (prefill?.pokemonId) {
+      navigate(`/pokemon/${prefill.pokemonId}`, { state: { prefill } })
+    }
+    setShowScanner(false)
+  }
+
   return (
     <div className="min-h-screen bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
@@ -213,6 +296,24 @@ export default function MobileGalleryPage() {
           <button onClick={() => navigate('/ficharios?mode=mobile')} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
           <h1 className="text-lg font-bold text-gray-900 flex-1 text-center dark:text-gray-100">Pokédex Mobile</h1>
           <span className="text-sm text-gray-400 shrink-0 dark:text-gray-500">{loading ? '...' : `${filtered.length} / 1025`}</span>
+          {extraFicharioId && (
+            <>
+              <button
+                onClick={handleToggleExtraPublic}
+                className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
+              >
+                {extraIsPublic ? '🌐' : '🔒'}
+              </button>
+              {extraIsPublic && (
+                <button
+                  onClick={() => navigator.clipboard.writeText(`${window.location.origin}/ficharios/${extraFicharioId}`)}
+                  className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
+                >
+                  Link
+                </button>
+              )}
+            </>
+          )}
           <button onClick={() => setShowFilters(v => !v)} className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${showFilters ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500' : 'text-gray-600 border-gray-300 hover:bg-gray-100 dark:text-gray-300 dark:border-white/20 dark:hover:bg-white/10'}`}>
             Filtros {hasActiveFilters ? '●' : ''}
           </button>
@@ -267,16 +368,34 @@ export default function MobileGalleryPage() {
       </div>
 
       {/* Extra blank folhas */}
-      {extraFolhas.length > 0 && (
-        <div className="px-2 pb-4 flex flex-col gap-3">
-          {extraFolhas.map((folha, fi) => (
-            <ExtraFolhaCard key={fi} folha={folha} folhaIdx={fi} onToggle={toggleSlot} onMerge={mergeSlots} onUnmerge={unmergeSlots} />
-          ))}
-        </div>
-      )}
+      <div className="px-2 pb-2 flex flex-col gap-3">
+        {extraFolhas.map((folha, fi) => (
+          <ExtraFolhaCard key={folha.id} folha={folha.slots} folhaIdx={fi} onToggle={toggleSlot} onMerge={mergeSlots} onUnmerge={unmergeSlots} onDelete={deleteExtraFolha} />
+        ))}
+        <button
+          onClick={addFolha}
+          className="w-full py-2.5 border-2 border-dashed border-violet-200 rounded-2xl text-violet-500 font-semibold hover:border-violet-400 hover:text-violet-700 active:scale-95 transition-all dark:border-violet-400/40 dark:text-violet-400 dark:hover:text-violet-300"
+        >
+          + Adicionar folha extra
+        </button>
+      </div>
 
       <div className="h-20 shrink-0" />
+      {HAS_CAMERA && (
+        <button
+          onClick={() => setShowScanner(true)}
+          className="fixed bottom-20 left-4 z-10 w-12 h-12 rounded-full bg-violet-600 text-white shadow-lg flex items-center justify-center active:scale-95 transition-transform dark:bg-violet-500"
+        >
+          📷
+        </button>
+      )}
       <CardSearch />
+      {showScanner && (
+        <CameraScanner
+          onCardScanned={handleCardScanned}
+          onClose={() => setShowScanner(false)}
+        />
+      )}
     </div>
   )
 }

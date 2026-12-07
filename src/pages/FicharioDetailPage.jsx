@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
+import CameraScanner from '../components/CameraScanner'
 import { useAuth } from '../contexts/AuthContext'
+import { findCardsByName, findCardsByNumber, parseCardNumber, getCardDetails } from '../lib/tcgdex'
 
 const CARD_RATIO = 88 / 63
+const HAS_CAMERA = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 const GAP = 8
 
 const LANGUAGES = [
@@ -57,6 +60,49 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
   const fileRef = useRef(null)
   const isMerged = slot.colspan > 1 || slot.rowspan > 1
 
+  // TCGdex search
+  const [showTcg, setShowTcg] = useState(false)
+  const [tcgText, setTcgText] = useState('')
+  const [tcgResults, setTcgResults] = useState([])
+  const [tcgStatus, setTcgStatus] = useState('idle')
+  const [applyingCard, setApplyingCard] = useState(null)
+  const [showCamera, setShowCamera] = useState(false)
+
+  const tcgQuery = parseCardNumber(tcgText)
+  const tcgNameSearch = !tcgQuery && tcgText.trim().length >= 2 ? tcgText.trim() : null
+
+  useEffect(() => {
+    if (!tcgQuery && !tcgNameSearch) { setTcgResults([]); setTcgStatus('idle'); return }
+    let cancelled = false
+    setTcgStatus('loading')
+    const timer = setTimeout(async () => {
+      try {
+        const found = tcgQuery ? await findCardsByNumber(tcgQuery) : await findCardsByName(tcgNameSearch)
+        if (!cancelled) { setTcgResults(found); setTcgStatus('done') }
+      } catch {
+        if (!cancelled) setTcgStatus('error')
+      }
+    }, 400)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [tcgQuery?.number, tcgQuery?.total, tcgNameSearch])
+
+  async function applyCard(card) {
+    setApplyingCard(card.id)
+    try {
+      const details = await getCardDetails(card)
+      if (details.image_url) setImageUrl(details.image_url)
+      if (details.collection) setCollection(details.collection)
+      if (details.language) setLanguage(details.language)
+      if (details.rarity) setRarity(details.rarity)
+      if (details.notes) setNotes(details.notes)
+      setShowTcg(false)
+      setTcgText('')
+      setTcgResults([])
+    } finally {
+      setApplyingCard(null)
+    }
+  }
+
   async function handleFileChange(e) {
     const file = e.target.files[0]
     if (!file) return
@@ -106,6 +152,85 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
         </div>
 
         <form onSubmit={handleSave} className="px-6 py-4 flex flex-col gap-4">
+          {/* TCGdex search + camera */}
+          {isOwner && (
+            <div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTcg(v => !v)}
+                  className="flex-1 flex items-center justify-between px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-sm text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300"
+                >
+                  <span>🔎 Buscar via TCGdex</span>
+                  <span className="text-gray-400 dark:text-gray-500">{showTcg ? '▲' : '▼'}</span>
+                </button>
+                {HAS_CAMERA && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCamera(true)}
+                    className="shrink-0 px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-sm text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300"
+                    title="Escanear carta com câmera"
+                  >
+                    📷
+                  </button>
+                )}
+              </div>
+              {showCamera && (
+                <CameraScanner
+                  onCardScanned={details => {
+                    if (details.image_url) setImageUrl(details.image_url)
+                    if (details.collection) setCollection(details.collection)
+                    if (details.language) setLanguage(details.language)
+                    if (details.rarity) setRarity(details.rarity)
+                    if (details.notes) setNotes(details.notes)
+                    setShowCamera(false)
+                  }}
+                  onClose={() => setShowCamera(false)}
+                />
+              )}
+
+              {showTcg && (
+                <div className="mt-2 flex flex-col gap-2">
+                  <input
+                    autoFocus
+                    type="text"
+                    value={tcgText}
+                    onChange={e => setTcgText(e.target.value)}
+                    placeholder="Nome ou número, ex: Pikachu ou 019/114"
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
+                  />
+                  {tcgStatus === 'loading' && <p className="text-xs text-gray-400 text-center py-2 dark:text-gray-500">Procurando…</p>}
+                  {tcgStatus === 'error' && <p className="text-xs text-red-500 text-center py-2">Erro ao buscar. Verifique a internet.</p>}
+                  {tcgStatus === 'done' && tcgResults.length === 0 && <p className="text-xs text-gray-400 text-center py-2 dark:text-gray-500">Nenhuma carta encontrada.</p>}
+                  {tcgStatus === 'done' && tcgResults.length > 0 && (
+                    <ul className="flex flex-col gap-1 max-h-56 overflow-y-auto">
+                      {tcgResults.slice(0, 50).map(card => (
+                        <li key={card.id}>
+                          <button
+                            type="button"
+                            onClick={() => applyCard(card)}
+                            disabled={!!applyingCard}
+                            className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-60 dark:hover:bg-white/5"
+                          >
+                            {card.image
+                              ? <img src={`${card.image}/low.webp`} alt={card.name} loading="lazy" className="w-9 aspect-[63/88] object-contain rounded shrink-0" />
+                              : <div className="w-9 aspect-[63/88] rounded bg-gray-100 shrink-0 dark:bg-white/5" />}
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-gray-800 leading-tight truncate dark:text-gray-200">
+                                {applyingCard === card.id ? 'Aplicando…' : card.name}
+                              </p>
+                              <p className="text-xs text-gray-400 truncate dark:text-gray-500">{card.setName} · {card.localId}/{card.total ?? '?'}</p>
+                            </div>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Image */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2 dark:text-gray-300">Imagem da carta</label>
@@ -243,6 +368,8 @@ export default function FicharioDetailPage() {
   const [selected, setSelected] = useState([])
   const [openSlotIdx, setOpenSlotIdx] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [editingName, setEditingName] = useState(false)
+  const [nameInput, setNameInput] = useState('')
 
   const mobileWrapRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
@@ -299,6 +426,24 @@ export default function FicharioDetailPage() {
     navigator.clipboard.writeText(`${window.location.origin}/ficharios/${id}`)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  function startRename() {
+    setNameInput(fichario.name)
+    setEditingName(true)
+  }
+
+  async function commitRename() {
+    const trimmed = nameInput.trim()
+    setEditingName(false)
+    if (!trimmed || trimmed === fichario.name) return
+    await supabase.from('ficharios').update({ name: trimmed }).eq('id', id)
+    setFichario(prev => ({ ...prev, name: trimmed }))
+  }
+
+  function handleRenameKeyDown(e) {
+    if (e.key === 'Enter') commitRename()
+    if (e.key === 'Escape') setEditingName(false)
   }
 
   async function handleChangeFormat(newCols, newRows) {
@@ -579,7 +724,24 @@ export default function FicharioDetailPage() {
       <header className="shrink-0 superficie-vidro shadow-sm backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors text-sm dark:text-gray-500 dark:hover:text-gray-300">← Voltar</button>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{fichario.name}</h1>
+          {isOwner && editingName ? (
+            <input
+              autoFocus
+              value={nameInput}
+              onChange={e => setNameInput(e.target.value)}
+              onBlur={commitRename}
+              onKeyDown={handleRenameKeyDown}
+              className="text-xl font-bold bg-transparent border-b-2 border-violet-400 focus:outline-none text-gray-900 dark:text-gray-100 min-w-0 w-48"
+            />
+          ) : (
+            <h1
+              className={`text-xl font-bold text-gray-900 dark:text-gray-100 ${isOwner ? 'cursor-pointer hover:text-violet-600 dark:hover:text-violet-400' : ''}`}
+              onClick={isOwner ? startRename : undefined}
+              title={isOwner ? 'Clique para renomear' : undefined}
+            >
+              {fichario.name}
+            </h1>
+          )}
           {isOwner
             ? <button onClick={handleTogglePublic} className="ml-auto text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">{fichario.is_public ? '🌐 Público' : '🔒 Privado'}</button>
             : <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">Somente leitura</span>
@@ -653,7 +815,24 @@ export default function FicharioDetailPage() {
       <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
-          <h1 className="text-lg font-bold text-gray-900 flex-1 text-center truncate dark:text-gray-100">{fichario.name}</h1>
+          {isOwner && editingName ? (
+            <input
+              autoFocus
+              value={nameInput}
+              onChange={e => setNameInput(e.target.value)}
+              onBlur={commitRename}
+              onKeyDown={handleRenameKeyDown}
+              className="text-lg font-bold bg-transparent border-b-2 border-violet-400 focus:outline-none text-gray-900 dark:text-gray-100 flex-1 text-center min-w-0"
+            />
+          ) : (
+            <h1
+              className={`text-lg font-bold text-gray-900 flex-1 text-center truncate dark:text-gray-100 ${isOwner ? 'cursor-pointer' : ''}`}
+              onClick={isOwner ? startRename : undefined}
+              title={isOwner ? 'Toque para renomear' : undefined}
+            >
+              {fichario.name}
+            </h1>
+          )}
           {isOwner
             ? <button onClick={handleTogglePublic} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300">{fichario.is_public ? '🌐' : '🔒'}</button>
             : <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">Leitura</span>

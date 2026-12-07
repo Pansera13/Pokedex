@@ -27,7 +27,7 @@ function validateRect(selected) {
   return { valid: true, minR, minC, maxR, maxC }
 }
 
-function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge }) {
+function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge, onDelete }) {
   const [mergeMode, setMergeMode] = useState(false)
   const [selected, setSelected] = useState([])
   const { valid: rectValid } = validateRect(selected)
@@ -60,9 +60,14 @@ function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge }) {
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs text-gray-400 dark:text-gray-500">Folha extra {folhaIdx + 1}</p>
         {!mergeMode ? (
-          <button onClick={() => setMergeMode(true)} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors dark:bg-white/10 dark:hover:bg-white/15 dark:text-gray-400">
-            Mesclar
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setMergeMode(true)} className="text-xs px-2 py-0.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors dark:bg-white/10 dark:hover:bg-white/15 dark:text-gray-400">
+              Mesclar
+            </button>
+            <button onClick={() => onDelete(folhaIdx)} className="text-xs px-2 py-0.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50 transition-colors dark:hover:text-red-400 dark:hover:bg-red-500/10">
+              Excluir
+            </button>
+          </div>
         ) : (
           <div className="flex gap-2 items-center">
             {selected.length >= 2 && !rectValid && <span className="text-xs text-red-400">Retângulo</span>}
@@ -101,41 +106,110 @@ export default function GalleryPage() {
   const [collections, setCollections] = useState([])
   const [loading, setLoading] = useState(true)
 
-  const FOLHAS_KEY = `pokedex-folhas-${session?.user?.id}`
-  const [extraFolhas, setExtraFolhas] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(`pokedex-folhas-${session?.user?.id}`) || '[]') } catch { return [] }
-  })
-  const saveExtraFolhas = useCallback(next => {
-    setExtraFolhas(next)
-    localStorage.setItem(FOLHAS_KEY, JSON.stringify(next))
-  }, [FOLHAS_KEY])
+  const [extraFicharioId, setExtraFicharioId] = useState(null)
+  const [extraFolhas, setExtraFolhas] = useState([])
+  const [extraIsPublic, setExtraIsPublic] = useState(false)
 
-  function addFolha() {
-    saveExtraFolhas([...extraFolhas, Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))])
+  useEffect(() => {
+    const MARKER = '__pokedex_extra__'
+    const LEGACY_KEY = `pokedex-folhas-${session.user.id}`
+    async function initExtra() {
+      let { data: fich } = await supabase
+        .from('ficharios')
+        .select('id, is_public')
+        .eq('user_id', session.user.id)
+        .eq('name', MARKER)
+        .maybeSingle()
+      let isNew = false
+      if (!fich) {
+        const { data } = await supabase
+          .from('ficharios')
+          .insert({ user_id: session.user.id, name: MARKER, is_public: false, cols: 3, rows: 3 })
+          .select('id, is_public')
+          .single()
+        fich = data
+        isNew = true
+      }
+      if (!fich) return
+      setExtraFicharioId(fich.id)
+      setExtraIsPublic(fich.is_public ?? false)
+      if (isNew) {
+        try {
+          const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || '[]')
+          if (Array.isArray(legacy) && legacy.length > 0) {
+            const { data: migrated } = await supabase
+              .from('folhas')
+              .insert(legacy.map((slots, i) => ({ fichario_id: fich.id, position: i, slots })))
+              .select('id, position, slots')
+            setExtraFolhas(migrated || [])
+            localStorage.removeItem(LEGACY_KEY)
+            return
+          }
+        } catch {}
+      }
+      const { data: fl } = await supabase
+        .from('folhas')
+        .select('id, position, slots')
+        .eq('fichario_id', fich.id)
+        .order('position', { ascending: true })
+      setExtraFolhas(fl || [])
+    }
+    initExtra()
+  }, [session.user.id])
+
+  async function addFolha() {
+    if (!extraFicharioId) return
+    const newSlots = Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))
+    const { data } = await supabase
+      .from('folhas')
+      .insert({ fichario_id: extraFicharioId, position: extraFolhas.length, slots: newSlots })
+      .select('id, position, slots')
+      .single()
+    if (data) setExtraFolhas(prev => [...prev, data])
   }
-  function toggleSlot(fi, si) {
-    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, j) => j !== si ? s : { ...s, occupied: !s.occupied })))
+  async function toggleSlot(fi, si) {
+    const f = extraFolhas[fi]
+    const newSlots = f.slots.map((s, j) => j !== si ? s : { ...s, occupied: !s.occupied })
+    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
+    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
   }
-  function mergeSlots(fi, selectedIndices, { minR, minC, maxR, maxC }) {
+  async function mergeSlots(fi, selectedIndices, { minR, minC, maxR, maxC }) {
+    const f = extraFolhas[fi]
     const colspan = maxC - minC + 1
     const rowspan = maxR - minR + 1
-    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, si) => {
+    const newSlots = f.slots.map((s, si) => {
       if (s === null) return null
       const [r, c] = toRC(si)
       if (r < minR || r > maxR || c < minC || c > maxC) return s
       if (r === minR && c === minC) return { occupied: false, colspan, rowspan }
       return null
-    })))
+    })
+    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
+    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
   }
-  function unmergeSlots(fi, masterIdx, masterSlot) {
+  async function unmergeSlots(fi, masterIdx, masterSlot) {
+    const f = extraFolhas[fi]
     const [masterR, masterC] = toRC(masterIdx)
-    saveExtraFolhas(extraFolhas.map((f, i) => i !== fi ? f : f.map((s, si) => {
+    const newSlots = f.slots.map((s, si) => {
       const [r, c] = toRC(si)
       if (si === masterIdx) return { occupied: false, colspan: 1, rowspan: 1 }
       if (r >= masterR && r < masterR + masterSlot.rowspan && c >= masterC && c < masterC + masterSlot.colspan)
         return { occupied: false, colspan: 1, rowspan: 1 }
       return s
-    })))
+    })
+    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
+    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
+  }
+  async function deleteExtraFolha(fi) {
+    const f = extraFolhas[fi]
+    setExtraFolhas(prev => prev.filter((_, i) => i !== fi))
+    await supabase.from('folhas').delete().eq('id', f.id)
+  }
+  async function handleToggleExtraPublic() {
+    if (!extraFicharioId) return
+    const next = !extraIsPublic
+    setExtraIsPublic(next)
+    await supabase.from('ficharios').update({ is_public: next }).eq('id', extraFicharioId)
   }
 
   useEffect(() => {
@@ -216,6 +290,24 @@ export default function GalleryPage() {
           <button onClick={() => navigate('/ficharios?mode=pc')} className="text-gray-400 hover:text-gray-600 transition-colors text-sm dark:text-gray-500 dark:hover:text-gray-300">← Voltar</button>
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Pokédex PC</h1>
           <span className="text-sm text-gray-400 ml-auto dark:text-gray-500">{loading ? '...' : `${filtered.length} / 1025`}</span>
+          {extraFicharioId && (
+            <>
+              <button
+                onClick={handleToggleExtraPublic}
+                className="text-xs px-2.5 py-1 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
+              >
+                {extraIsPublic ? '🌐 Público' : '🔒 Privado'}
+              </button>
+              {extraIsPublic && (
+                <button
+                  onClick={() => navigator.clipboard.writeText(`${window.location.origin}/ficharios/${extraFicharioId}`)}
+                  className="text-xs px-2.5 py-1 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
+                >
+                  Copiar link
+                </button>
+              )}
+            </>
+          )}
           <CardSearch variant="header" />
           <UserAvatar />
           <button onClick={async () => { await supabase.auth.signOut(); navigate('/login') }} className="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors dark:text-gray-400 dark:hover:text-red-400">Sair</button>
@@ -263,7 +355,7 @@ export default function GalleryPage() {
               {extraFolhas.length > 0 && (
                 <div className="flex flex-col items-center gap-4 pt-4 pb-2">
                   {extraFolhas.map((folha, fi) => (
-                    <ExtraFolhaCard key={fi} folha={folha} folhaIdx={fi} onToggle={toggleSlot} onMerge={mergeSlots} onUnmerge={unmergeSlots} />
+                    <ExtraFolhaCard key={folha.id} folha={folha.slots} folhaIdx={fi} onToggle={toggleSlot} onMerge={mergeSlots} onUnmerge={unmergeSlots} onDelete={deleteExtraFolha} />
                   ))}
                 </div>
               )}
@@ -280,6 +372,12 @@ export default function GalleryPage() {
                 <button onClick={() => setPage(currentPage + 1)} disabled={currentPage >= totalPages} className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">Próxima ▶</button>
               </div>
             )}
+            <button
+              onClick={addFolha}
+              className="shrink-0 w-full py-2.5 border-2 border-dashed border-violet-200 rounded-2xl text-violet-500 font-semibold hover:border-violet-400 hover:text-violet-700 active:scale-95 transition-all dark:border-violet-400/40 dark:text-violet-400 dark:hover:text-violet-300"
+            >
+              + Adicionar folha extra
+            </button>
           </>
         )}
       </div>
