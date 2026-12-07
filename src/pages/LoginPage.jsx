@@ -17,11 +17,9 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
       setError(
-        error.code === 'email_not_confirmed'
-          ? 'E-mail ainda não confirmado. Clique no link enviado para o seu e-mail.'
-          : error.code === 'invalid_credentials'
-            ? 'E-mail ou senha incorretos.'
-            : error.message
+        error.code === 'invalid_credentials'
+          ? 'E-mail ou senha incorretos.'
+          : error.message
       )
     } else {
       navigate('/')

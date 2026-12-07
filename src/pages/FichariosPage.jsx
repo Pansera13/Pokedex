@@ -38,8 +38,9 @@ export default function FichariosPage() {
     async function load() {
       const { data } = await supabase
         .from('ficharios')
-        .select('id, name, is_public, created_at')
+        .select('id, name, is_public, cols, rows, created_at')
         .eq('user_id', session.user.id)
+        .not('name', 'like', '__%')
         .order('created_at', { ascending: false })
       setFicharios(data || [])
       setLoading(false)
@@ -163,7 +164,7 @@ export default function FichariosPage() {
                       className="flex-1 text-left"
                     >
                       <p className="font-semibold text-gray-800 dark:text-gray-200">{f.name}</p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500">{f.is_public ? '🌐 Público' : '🔒 Privado'}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{f.is_public ? '🌐 Público' : '🔒 Privado'} · {f.cols}×{f.rows}</p>
                     </button>
                     {f.is_public && (
                       <button

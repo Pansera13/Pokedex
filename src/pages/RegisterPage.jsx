@@ -21,18 +21,15 @@ export default function RegisterPage() {
     }
 
     setLoading(true)
-    const { data, error } = await supabase.auth.signUp({
+    const { error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: { display_name: displayName.trim() },
-        emailRedirectTo: window.location.origin,
       },
     })
     if (error) {
       setError(error.message)
-    } else if (!data.session) {
-      setError('Conta criada. Confirme seu e-mail antes de entrar.')
     } else {
       navigate('/')
     }
