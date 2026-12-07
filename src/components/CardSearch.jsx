@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { findCardsByName, findCardsByNumber, getCardDetails, parseCardNumber } from '../lib/tcgdex'
+import { findCardsByName, findCardsByNumber, getCardDetails, parseCardNumber, fetchCardVariants } from '../lib/tcgdex'
 
 const MAX_RESULTS = 150
 
@@ -34,6 +34,9 @@ export default function CardSearch({ variant = 'floating' }) {
   const [status, setStatus] = useState('idle') // idle | loading | done | error
   const [opening, setOpening] = useState(null)
   const [notice, setNotice] = useState('')
+  const [expandedCard, setExpandedCard] = useState(null)
+  const [variants, setVariants] = useState([])
+  const [loadingVariants, setLoadingVariants] = useState(false)
 
   const query = parseCardNumber(text)
   const nameSearch = !query && text.trim().length >= 2 ? text.trim() : null
@@ -53,13 +56,25 @@ export default function CardSearch({ variant = 'floating' }) {
     return () => { cancelled = true; clearTimeout(timer) }
   }, [query?.number, query?.total, nameSearch])
 
-  const choose = async card => {
-    setOpening(card.id)
+  async function expandCard(card) {
+    if (expandedCard?.id === card.id) { setExpandedCard(null); return }
+    setExpandedCard(card)
+    setVariants([])
+    setLoadingVariants(true)
+    try {
+      setVariants(await fetchCardVariants(card))
+    } finally {
+      setLoadingVariants(false)
+    }
+  }
+
+  const choose = async variantCard => {
+    setOpening(variantCard.id)
     setNotice('')
     try {
-      const prefill = await getCardDetails(card)
+      const prefill = await getCardDetails(variantCard)
       if (!prefill.pokemonId) {
-        setNotice(`${card.name} não é uma carta de Pokémon, então não entra na Pokédex.`)
+        setNotice(`${variantCard.name} não é uma carta de Pokémon, então não entra na Pokédex.`)
         return
       }
       setOpen(false)
@@ -113,16 +128,16 @@ export default function CardSearch({ variant = 'floating' }) {
                 </p>
                 <ul className="flex flex-col gap-2">
                   {results.slice(0, MAX_RESULTS).map(card => (
-                    <li key={card.id}>
+                    <li key={card.id} className="superficie-vidro border border-white/70 rounded-xl overflow-hidden backdrop-blur-md dark:border-white/10">
                       <button
-                        onClick={() => choose(card)}
+                        onClick={() => expandCard(card)}
                         disabled={!!opening}
-                        className="w-full flex items-center gap-3 text-left superficie-vidro border border-white/70 rounded-xl p-2 backdrop-blur-md disabled:opacity-60 dark:border-white/10"
+                        className="w-full flex items-center gap-3 text-left p-2 disabled:opacity-60"
                       >
                         {card.image
                           ? <img src={`${card.image}/low.webp`} alt={card.name} loading="lazy" className="w-14 aspect-[63/88] object-contain rounded shrink-0" />
                           : <div className="w-14 aspect-[63/88] rounded bg-gray-100 shrink-0 flex items-center justify-center text-[9px] text-gray-400 dark:bg-white/5">sem imagem</div>}
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="font-bold text-gray-900 dark:text-gray-100">
                             <CardName name={card.name} search={nameSearch} /> {query ? <CardNumber localId={card.localId} total={card.total} query={query} /> : `(${card.localId}/${card.total ?? '?'})`}
                           </p>
@@ -131,11 +146,34 @@ export default function CardSearch({ variant = 'floating' }) {
                               <CardName name={card.englishName} search={nameSearch} /> {query ? <CardNumber localId={card.localId} total={card.total} query={query} /> : `(${card.localId}/${card.total ?? '?'})`}
                             </p>
                           )}
-                          <p className="text-xs text-gray-500 truncate dark:text-gray-400">
-                            {opening === card.id ? 'Abrindo...' : card.setName}
-                          </p>
+                          <p className="text-xs text-gray-500 truncate dark:text-gray-400">{card.setName}</p>
                         </div>
+                        <span className="text-gray-400 text-xs shrink-0 dark:text-gray-500">{expandedCard?.id === card.id ? '▲' : '▼'}</span>
                       </button>
+
+                      {expandedCard?.id === card.id && (
+                        <div className="border-t border-gray-100 dark:border-white/10 px-3 py-2">
+                          {loadingVariants ? (
+                            <p className="text-xs text-gray-400 dark:text-gray-500">Buscando idiomas…</p>
+                          ) : variants.length === 0 ? (
+                            <p className="text-xs text-gray-400 dark:text-gray-500">Nenhum idioma disponível.</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {variants.map(v => (
+                                <button
+                                  key={v.lang}
+                                  onClick={() => choose(v.card)}
+                                  disabled={!!opening}
+                                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 hover:bg-gray-50 text-xs font-medium text-gray-700 transition-colors disabled:opacity-50 dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
+                                >
+                                  <span>{v.flag}</span>
+                                  <span>{opening === v.card.id ? '…' : v.label}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { findCardsByNumber, findCardsByName, getCardDetails } from '../lib/tcgdex'
+import { findCardsByNumber, findCardsByName, getCardDetails, fetchCardVariants } from '../lib/tcgdex'
 import pokemonData from '../data/pokemon.json'
 
 const normalize = s => String(s ?? '').normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase()
@@ -131,6 +131,9 @@ export default function CameraScanner({ onCardScanned, onClose }) {
   const [results, setResults] = useState([])
   const [searching, setSearching] = useState(false)
   const [applying, setApplying] = useState(null)
+  const [expandedCard, setExpandedCard] = useState(null)
+  const [variants, setVariants] = useState([])
+  const [loadingVariants, setLoadingVariants] = useState(false)
 
   useEffect(() => {
     if (phase !== 'stream') return
@@ -228,6 +231,18 @@ export default function CameraScanner({ onCardScanned, onClose }) {
       setResults([])
     } finally {
       setSearching(false)
+    }
+  }
+
+  async function expandCard(card) {
+    if (expandedCard?.id === card.id) { setExpandedCard(null); return }
+    setExpandedCard(card)
+    setVariants([])
+    setLoadingVariants(true)
+    try {
+      setVariants(await fetchCardVariants(card))
+    } finally {
+      setLoadingVariants(false)
     }
   }
 
@@ -350,24 +365,42 @@ export default function CameraScanner({ onCardScanned, onClose }) {
           ) : (
             <ul className="p-3 flex flex-col gap-1">
               {results.slice(0, 50).map(card => (
-                <li key={card.id}>
+                <li key={card.id} className="rounded-xl border border-gray-100 dark:border-white/10 overflow-hidden">
                   <button
-                    onClick={() => selectCard(card)}
+                    onClick={() => expandCard(card)}
                     disabled={!!applying}
-                    className="w-full flex items-center gap-3 text-left px-3 py-2 rounded-xl hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-60 active:scale-[0.98]"
+                    className="w-full flex items-center gap-3 text-left px-3 py-2 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-60 active:scale-[0.98]"
                   >
                     {card.image
                       ? <img src={`${card.image}/low.webp`} alt={card.name} loading="lazy" className="w-10 aspect-[63/88] object-contain rounded shrink-0" />
                       : <div className="w-10 aspect-[63/88] rounded bg-gray-100 dark:bg-white/5 shrink-0" />}
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 leading-tight truncate">
-                        {applying === card.id ? 'Aplicando…' : card.name}
-                      </p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500 truncate">
-                        {card.setName} · {card.localId}/{card.total ?? '?'}
-                      </p>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-gray-800 dark:text-gray-200 leading-tight truncate">{card.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500 truncate">{card.setName} · {card.localId}/{card.total ?? '?'}</p>
                     </div>
+                    <span className="text-gray-400 text-xs shrink-0">{expandedCard?.id === card.id ? '▲' : '▼'}</span>
                   </button>
+                  {expandedCard?.id === card.id && (
+                    <div className="border-t border-gray-100 dark:border-white/10 px-3 py-2">
+                      {loadingVariants ? (
+                        <p className="text-xs text-gray-400 dark:text-gray-500">Buscando idiomas…</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {variants.map(v => (
+                            <button
+                              key={v.lang}
+                              onClick={() => selectCard(v.card)}
+                              disabled={!!applying}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 hover:bg-gray-50 text-xs font-medium text-gray-700 transition-colors disabled:opacity-50 dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
+                            >
+                              <span>{v.flag}</span>
+                              <span>{applying === v.card.id ? '…' : v.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

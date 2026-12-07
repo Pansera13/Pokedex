@@ -126,6 +126,29 @@ function mapRarity(rarity) {
   return RARITY_RULES.find(([re]) => re.test(rarity))?.[1] ?? null
 }
 
+export const VARIANT_LANGS = [
+  { lang: 'pt', label: 'PT-BR', flag: '🇧🇷' },
+  { lang: 'en', label: 'EN',   flag: '🇺🇸' },
+  { lang: 'ja', label: 'JA',   flag: '🇯🇵' },
+  { lang: 'ko', label: 'KO',   flag: '🇰🇷' },
+  { lang: 'fr', label: 'FR',   flag: '🇫🇷' },
+  { lang: 'de', label: 'DE',   flag: '🇩🇪' },
+  { lang: 'es', label: 'ES',   flag: '🇪🇸' },
+  { lang: 'it', label: 'IT',   flag: '🇮🇹' },
+]
+
+// Retorna todas as versões de idioma disponíveis para uma carta
+export async function fetchCardVariants(card) {
+  const results = await Promise.allSettled(
+    VARIANT_LANGS.map(async ({ lang, label, flag }) => {
+      const data = await get(`/${lang}/cards/${encodeURIComponent(card.id)}`)
+      if (!data) return null
+      return { lang, label, flag, card: { ...card, lang, image: data.image ?? card.image } }
+    })
+  )
+  return results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value)
+}
+
 // Detalhes da carta escolhida no formato do CardForm
 export async function getCardDetails(card) {
   const [detail, english] = await Promise.all([

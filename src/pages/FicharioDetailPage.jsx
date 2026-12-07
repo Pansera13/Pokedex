@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
 import CameraScanner from '../components/CameraScanner'
 import { useAuth } from '../contexts/AuthContext'
-import { findCardsByName, findCardsByNumber, parseCardNumber, getCardDetails } from '../lib/tcgdex'
+import { findCardsByName, findCardsByNumber, parseCardNumber, getCardDetails, fetchCardVariants } from '../lib/tcgdex'
 
 const CARD_RATIO = 88 / 63
 const HAS_CAMERA = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
@@ -67,6 +67,9 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
   const [tcgStatus, setTcgStatus] = useState('idle')
   const [applyingCard, setApplyingCard] = useState(null)
   const [showCamera, setShowCamera] = useState(false)
+  const [expandedCard, setExpandedCard] = useState(null)
+  const [variants, setVariants] = useState([])
+  const [loadingVariants, setLoadingVariants] = useState(false)
 
   const tcgQuery = parseCardNumber(tcgText)
   const tcgNameSearch = !tcgQuery && tcgText.trim().length >= 2 ? tcgText.trim() : null
@@ -95,11 +98,22 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
       if (details.language) setLanguage(details.language)
       if (details.rarity) setRarity(details.rarity)
       if (details.notes) setNotes(details.notes)
-      setShowTcg(false)
-      setTcgText('')
-      setTcgResults([])
+      setShowTcg(false); setTcgText(''); setTcgResults([])
+      setExpandedCard(null)
     } finally {
       setApplyingCard(null)
+    }
+  }
+
+  async function expandCard(card) {
+    if (expandedCard?.id === card.id) { setExpandedCard(null); return }
+    setExpandedCard(card)
+    setVariants([])
+    setLoadingVariants(true)
+    try {
+      setVariants(await fetchCardVariants(card))
+    } finally {
+      setLoadingVariants(false)
     }
   }
 
@@ -205,23 +219,44 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
                   {tcgStatus === 'done' && tcgResults.length > 0 && (
                     <ul className="flex flex-col gap-1 max-h-56 overflow-y-auto">
                       {tcgResults.slice(0, 50).map(card => (
-                        <li key={card.id}>
+                        <li key={card.id} className="rounded-lg border border-gray-100 dark:border-white/10 overflow-hidden">
                           <button
                             type="button"
-                            onClick={() => applyCard(card)}
+                            onClick={() => expandCard(card)}
                             disabled={!!applyingCard}
-                            className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-60 dark:hover:bg-white/5"
+                            className="w-full flex items-center gap-2 text-left px-2 py-1.5 hover:bg-gray-50 transition-colors disabled:opacity-60 dark:hover:bg-white/5"
                           >
                             {card.image
                               ? <img src={`${card.image}/low.webp`} alt={card.name} loading="lazy" className="w-9 aspect-[63/88] object-contain rounded shrink-0" />
                               : <div className="w-9 aspect-[63/88] rounded bg-gray-100 shrink-0 dark:bg-white/5" />}
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-gray-800 leading-tight truncate dark:text-gray-200">
-                                {applyingCard === card.id ? 'Aplicando…' : card.name}
-                              </p>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-gray-800 leading-tight truncate dark:text-gray-200">{card.name}</p>
                               <p className="text-xs text-gray-400 truncate dark:text-gray-500">{card.setName} · {card.localId}/{card.total ?? '?'}</p>
                             </div>
+                            <span className="text-gray-400 text-xs shrink-0">{expandedCard?.id === card.id ? '▲' : '▼'}</span>
                           </button>
+                          {expandedCard?.id === card.id && (
+                            <div className="border-t border-gray-100 dark:border-white/10 px-2 py-1.5">
+                              {loadingVariants ? (
+                                <p className="text-xs text-gray-400 dark:text-gray-500">Buscando idiomas…</p>
+                              ) : (
+                                <div className="flex flex-wrap gap-1">
+                                  {variants.map(v => (
+                                    <button
+                                      key={v.lang}
+                                      type="button"
+                                      onClick={() => applyCard(v.card)}
+                                      disabled={!!applyingCard}
+                                      className="flex items-center gap-1 px-2 py-0.5 rounded border border-gray-200 hover:bg-gray-50 text-xs font-medium text-gray-700 transition-colors disabled:opacity-50 dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
+                                    >
+                                      <span>{v.flag}</span>
+                                      <span>{applyingCard === v.card.id ? '…' : v.label}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>
