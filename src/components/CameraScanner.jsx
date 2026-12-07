@@ -237,8 +237,12 @@ export default function CameraScanner({ onCardScanned, onClose }) {
       const details = await getCardDetails(card)
       // TCGdex nem sempre retorna dexId — tenta casar pelo nome no pokemonData local
       if (!details.pokemonId) {
-        const cardNorm = normalize(card.name)
-        const found = pokemonData.find(p => normalize(p.name) === cardNorm)
+        // Testa nome PT e EN; aceita "Pikachu", "Pikachu V", "Pikachu VMAX", "Pikachu-ex", etc.
+        const candidates = [card.name, card.englishName].filter(Boolean).map(n => n.toLowerCase())
+        const found = pokemonData.find(p => {
+          const pn = p.name.toLowerCase()
+          return candidates.some(n => n === pn || n.startsWith(pn + ' ') || n.startsWith(pn + '-'))
+        })
         if (found) details.pokemonId = found.id
       }
       onCardScanned(details)
