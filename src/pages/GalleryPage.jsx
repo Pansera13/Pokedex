@@ -6,6 +6,7 @@ import ThemeToggle from '../components/ThemeToggle'
 import UserAvatar from '../components/UserAvatar'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
+import CardSearch from '../components/CardSearch'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 
@@ -215,6 +216,7 @@ export default function GalleryPage() {
           <button onClick={() => navigate('/ficharios?mode=pc')} className="text-gray-400 hover:text-gray-600 transition-colors text-sm dark:text-gray-500 dark:hover:text-gray-300">← Voltar</button>
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Pokédex PC</h1>
           <span className="text-sm text-gray-400 ml-auto dark:text-gray-500">{loading ? '...' : `${filtered.length} / 1025`}</span>
+          <CardSearch variant="header" />
           <UserAvatar />
           <button onClick={async () => { await supabase.auth.signOut(); navigate('/login') }} className="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors dark:text-gray-400 dark:hover:text-red-400">Sair</button>
           <ThemeToggle size="sm" />

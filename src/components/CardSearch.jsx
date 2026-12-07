@@ -1,0 +1,151 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
+import { findCardsByName, findCardsByNumber, getCardDetails, parseCardNumber } from '../lib/tcgdex'
+
+const MAX_RESULTS = 150
+
+const stripZeros = n => String(n ?? '').replace(/^0+(?=\d)/, '')
+
+// Destaca em vermelho a parte do número que bate com o que foi digitado
+function CardNumber({ localId, total, query }) {
+  const mark = (value, wanted) =>
+    wanted != null && stripZeros(value) === stripZeros(wanted)
+      ? <span className="text-red-500">{value}</span>
+      : value
+  return (
+    <>({mark(localId, query.number)}/{query.total != null ? mark(total, query.total) : mark(total ?? '?', query.number)})</>
+  )
+}
+
+// Destaca em vermelho o trecho do nome que bate com o que foi digitado
+function CardName({ name, search }) {
+  const i = search ? name.toLowerCase().indexOf(search.toLowerCase()) : -1
+  if (i < 0) return name
+  return <>{name.slice(0, i)}<span className="text-red-500">{name.slice(i, i + search.length)}</span>{name.slice(i + search.length)}</>
+}
+
+// variant="floating": botão redondo no canto (celular) · variant="header": botão pequeno no cabeçalho (PC)
+export default function CardSearch({ variant = 'floating' }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [results, setResults] = useState([])
+  const [status, setStatus] = useState('idle') // idle | loading | done | error
+  const [opening, setOpening] = useState(null)
+  const [notice, setNotice] = useState('')
+
+  const query = parseCardNumber(text)
+  const nameSearch = !query && text.trim().length >= 2 ? text.trim() : null
+
+  useEffect(() => {
+    if (!query && !nameSearch) { setResults([]); setStatus('idle'); return }
+    let cancelled = false
+    setStatus('loading')
+    const timer = setTimeout(async () => {
+      try {
+        const found = query ? await findCardsByNumber(query) : await findCardsByName(nameSearch)
+        if (!cancelled) { setResults(found); setStatus('done') }
+      } catch {
+        if (!cancelled) setStatus('error')
+      }
+    }, 400)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [query?.number, query?.total, nameSearch])
+
+  const choose = async card => {
+    setOpening(card.id)
+    setNotice('')
+    try {
+      const prefill = await getCardDetails(card)
+      if (!prefill.pokemonId) {
+        setNotice(`${card.name} não é uma carta de Pokémon, então não entra na Pokédex.`)
+        return
+      }
+      setOpen(false)
+      navigate(`/pokemon/${prefill.pokemonId}`, { state: { prefill } })
+    } catch {
+      setNotice('Erro ao carregar a carta. Tente de novo.')
+    } finally {
+      setOpening(null)
+    }
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className={variant === 'header'
+          ? 'shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors dark:bg-blue-500 dark:hover:bg-blue-600'
+          : 'fixed bottom-5 right-5 z-40 flex items-center gap-2 px-5 py-3 rounded-full bg-blue-600 text-white font-semibold shadow-lg hover:bg-blue-700 active:scale-95 transition dark:bg-blue-500 dark:hover:bg-blue-600'}
+      >
+        🔎 Buscar carta
+      </button>
+
+      {/* Portal: o header tem backdrop-blur, que prende elementos fixed dentro dele */}
+      {open && createPortal(
+        <div className="fixed inset-0 z-50 flex sm:items-center sm:justify-center sm:bg-black/50 sm:p-6" onClick={e => { if (e.target === e.currentTarget) setOpen(false) }}>
+          <div className="flex flex-col w-full h-full bg-por-do-sol sm:max-w-2xl sm:h-[85vh] sm:rounded-2xl sm:overflow-hidden sm:shadow-2xl">
+          <div className="superficie-vidro shadow-sm backdrop-blur-md px-4 py-3 flex items-center gap-3">
+            <input
+              autoFocus
+              value={text}
+              onChange={e => setText(e.target.value)}
+              placeholder="Nome ou número, ex: Pikachu ou 019/114"
+              inputMode="text"
+              className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
+            />
+            <button onClick={() => setOpen(false)} className="text-sm font-medium text-gray-500 dark:text-gray-400">Fechar</button>
+          </div>
+
+          {notice && <p className="mx-4 mt-3 text-sm bg-yellow-100 text-yellow-800 rounded-lg px-3 py-2">{notice}</p>}
+
+          <div className="flex-1 overflow-y-auto px-4 py-3">
+            {status === 'idle' && <p className="text-center text-sm text-gray-500 py-8 dark:text-gray-400">Digite o nome da carta ou o número que fica no canto de baixo dela.</p>}
+            {status === 'loading' && <p className="text-center text-sm text-gray-500 py-8 dark:text-gray-400">Procurando...</p>}
+            {status === 'error' && <p className="text-center text-sm text-red-500 py-8">Erro ao buscar. Verifique a internet.</p>}
+            {status === 'done' && results.length === 0 && <p className="text-center text-sm text-gray-500 py-8 dark:text-gray-400">Nenhuma carta encontrada.</p>}
+
+            {status === 'done' && results.length > 0 && (
+              <>
+                <p className="text-xs text-gray-500 mb-2 dark:text-gray-400">
+                  {results.length} {results.length === 1 ? 'carta' : 'cartas'}{results.length > MAX_RESULTS && ` (mostrando ${MAX_RESULTS}, ${query ? `digite o total para filtrar: ${text}/...` : 'digite mais do nome para filtrar'})`}
+                </p>
+                <ul className="flex flex-col gap-2">
+                  {results.slice(0, MAX_RESULTS).map(card => (
+                    <li key={card.id}>
+                      <button
+                        onClick={() => choose(card)}
+                        disabled={!!opening}
+                        className="w-full flex items-center gap-3 text-left superficie-vidro border border-white/70 rounded-xl p-2 backdrop-blur-md disabled:opacity-60 dark:border-white/10"
+                      >
+                        {card.image
+                          ? <img src={`${card.image}/low.webp`} alt={card.name} loading="lazy" className="w-14 aspect-[63/88] object-contain rounded shrink-0" />
+                          : <div className="w-14 aspect-[63/88] rounded bg-gray-100 shrink-0 flex items-center justify-center text-[9px] text-gray-400 dark:bg-white/5">sem imagem</div>}
+                        <div className="min-w-0">
+                          <p className="font-bold text-gray-900 dark:text-gray-100">
+                            <CardName name={card.name} search={nameSearch} /> {query ? <CardNumber localId={card.localId} total={card.total} query={query} /> : `(${card.localId}/${card.total ?? '?'})`}
+                          </p>
+                          {card.englishName && (
+                            <p className="italic text-sm text-gray-700 dark:text-gray-300">
+                              <CardName name={card.englishName} search={nameSearch} /> {query ? <CardNumber localId={card.localId} total={card.total} query={query} /> : `(${card.localId}/${card.total ?? '?'})`}
+                            </p>
+                          )}
+                          <p className="text-xs text-gray-500 truncate dark:text-gray-400">
+                            {opening === card.id ? 'Abrindo...' : card.setName}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  )
+}

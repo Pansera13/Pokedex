@@ -53,6 +53,21 @@ O sistema SHALL incluir um campo de raridade no formulário com as opções: Com
 - **WHEN** o usuário acessa o campo de raridade
 - **THEN** o sistema exibe as opções: Comum, Incomum, Rara, Rara Holo, Ultra Rara, Rara Secreta
 
+### Requirement: Pré-preenchimento do formulário via prefill
+O sistema SHALL aceitar uma prop `initial` no CardForm que define valores padrão para os campos quando não há `card` em edição; os valores de `initial` têm prioridade inferior ao `card` existente mas superior ao campo vazio.
+
+#### Scenario: Formulário aberto com prefill
+- **WHEN** o usuário chega na tela de detalhes vindo da busca de cartas com dados de prefill
+- **THEN** o formulário abre automaticamente com os campos preenchidos com os dados de prefill (imagem, coleção, raridade, idioma, notas)
+
+#### Scenario: Formulário aberto manualmente (sem prefill)
+- **WHEN** o usuário clica em "+ Adicionar carta" sem vir da busca
+- **THEN** o formulário abre com todos os campos vazios
+
+#### Scenario: Cancelar formulário com prefill limpa o estado
+- **WHEN** o usuário cancela o formulário que foi aberto com prefill
+- **THEN** o estado de prefill é limpo e um novo "+ Adicionar carta" abrirá o formulário vazio
+
 ### Requirement: Carta destaque exibida na galeria
 O sistema SHALL permitir que o usuário marque uma carta como destaque; essa é a única carta exibida na galeria principal para aquele Pokemon.
 

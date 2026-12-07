@@ -19,13 +19,13 @@ const RARITIES = [
   { value: 'SECRET_RARE', label: 'Rara Secreta' },
 ]
 
-export default function CardForm({ pokemon, card, onSave, onCancel }) {
+export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
   const { session } = useAuth()
-  const [collection, setCollection] = useState(card?.collection ?? '')
-  const [language, setLanguage] = useState(card?.language ?? '')
-  const [rarity, setRarity] = useState(card?.rarity ?? '')
-  const [notes, setNotes] = useState(card?.notes ?? '')
-  const [imageUrl, setImageUrl] = useState(card?.image_url ?? '')
+  const [collection, setCollection] = useState(card?.collection ?? initial?.collection ?? '')
+  const [language, setLanguage] = useState(card?.language ?? initial?.language ?? '')
+  const [rarity, setRarity] = useState(card?.rarity ?? initial?.rarity ?? '')
+  const [notes, setNotes] = useState(card?.notes ?? initial?.notes ?? '')
+  const [imageUrl, setImageUrl] = useState(card?.image_url ?? initial?.image_url ?? '')
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const fileRef = useRef(null)

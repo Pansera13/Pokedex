@@ -242,6 +242,7 @@ export default function FicharioDetailPage() {
   const [unmergeMode, setUnmergeMode] = useState(false)
   const [selected, setSelected] = useState([])
   const [openSlotIdx, setOpenSlotIdx] = useState(null)
+  const [copied, setCopied] = useState(false)
 
   const mobileWrapRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
@@ -292,6 +293,12 @@ export default function FicharioDetailPage() {
     const next = !fichario.is_public
     await supabase.from('ficharios').update({ is_public: next }).eq('id', id)
     setFichario(prev => ({ ...prev, is_public: next }))
+  }
+
+  function handleCopyLink() {
+    navigator.clipboard.writeText(`${window.location.origin}/ficharios/${id}`)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   async function handleChangeFormat(newCols, newRows) {
@@ -577,6 +584,11 @@ export default function FicharioDetailPage() {
             ? <button onClick={handleTogglePublic} className="ml-auto text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">{fichario.is_public ? '🌐 Público' : '🔒 Privado'}</button>
             : <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">Somente leitura</span>
           }
+          {fichario.is_public && (
+            <button onClick={handleCopyLink} className="text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">
+              {copied ? '✓ Copiado!' : 'Copiar link'}
+            </button>
+          )}
           <ThemeToggle size="sm" />
         </div>
       </header>
@@ -646,6 +658,11 @@ export default function FicharioDetailPage() {
             ? <button onClick={handleTogglePublic} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300">{fichario.is_public ? '🌐' : '🔒'}</button>
             : <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">Leitura</span>
           }
+          {fichario.is_public && (
+            <button onClick={handleCopyLink} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:text-gray-300">
+              {copied ? '✓' : '🔗'}
+            </button>
+          )}
           <ThemeToggle size="sm" />
         </div>
         <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">

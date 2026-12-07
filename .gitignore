@@ -7,3 +7,4 @@ scripts/placeholders/
 .playwright-mcp/
 .claude/settings.local.json
 *.pdf
+scripts/placeholders-corrigidos/

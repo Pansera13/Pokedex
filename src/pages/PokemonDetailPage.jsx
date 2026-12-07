@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
@@ -9,6 +9,7 @@ import CardForm from '../components/CardForm'
 export default function PokemonDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const pokemonId = parseInt(id)
   const pokemon = pokemonData.find(p => p.id === pokemonId)
 
@@ -16,6 +17,16 @@ export default function PokemonDetailPage() {
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [editingCard, setEditingCard] = useState(null)
+  // Dados vindos do botão "Ler carta"
+  const [prefill, setPrefill] = useState(null)
+
+  useEffect(() => {
+    if (!location.state?.prefill) return
+    setPrefill(location.state.prefill)
+    setEditingCard(null)
+    setShowForm(true)
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.state])
 
   const loadCards = async () => {
     const { data } = await supabase
@@ -42,6 +53,7 @@ export default function PokemonDetailPage() {
     }
     setShowForm(false)
     setEditingCard(null)
+    setPrefill(null)
     loadCards()
   }
 
@@ -111,7 +123,7 @@ export default function PokemonDetailPage() {
             <span className="text-sm text-gray-400 font-normal ml-2 dark:text-gray-500">({cards.length})</span>
           </h2>
           <button
-            onClick={() => { setEditingCard(null); setShowForm(true) }}
+            onClick={() => { setEditingCard(null); setPrefill(null); setShowForm(true) }}
             className="px-4 py-1.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors dark:bg-blue-500 dark:hover:bg-blue-600"
           >
             + Adicionar carta
@@ -134,8 +146,9 @@ export default function PokemonDetailPage() {
         <CardForm
           pokemon={pokemon}
           card={editingCard}
+          initial={prefill}
           onSave={handleSave}
-          onCancel={() => { setShowForm(false); setEditingCard(null) }}
+          onCancel={() => { setShowForm(false); setEditingCard(null); setPrefill(null) }}
         />
       )}
     </div>

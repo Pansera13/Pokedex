@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
+import CardSearch from '../components/CardSearch'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 
@@ -273,6 +274,9 @@ export default function MobileGalleryPage() {
           ))}
         </div>
       )}
+
+      <div className="h-20 shrink-0" />
+      <CardSearch />
     </div>
   )
 }

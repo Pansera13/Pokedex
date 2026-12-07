@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
 import UserAvatar from '../components/UserAvatar'
 import { useAuth } from '../contexts/AuthContext'
+
+function useCopyLink() {
+  const [copiedId, setCopiedId] = useState(null)
+  const copy = useCallback((id) => {
+    navigator.clipboard.writeText(`${window.location.origin}/ficharios/${id}`)
+    setCopiedId(id)
+    setTimeout(() => setCopiedId(null), 2000)
+  }, [])
+  return { copiedId, copy }
+}
 
 export default function FichariosPage() {
   const navigate = useNavigate()
@@ -11,9 +21,18 @@ export default function FichariosPage() {
   const mode = searchParams.get('mode') || 'pc'
   const galleryRoute = mode === 'mobile' ? '/mobile' : '/pc'
   const { session } = useAuth()
+
+  const [tab, setTab] = useState('meus')
   const [ficharios, setFicharios] = useState([])
   const [loading, setLoading] = useState(true)
   const [deletingId, setDeletingId] = useState(null)
+  const { copiedId, copy } = useCopyLink()
+
+  // Explorar state
+  const [nameFilter, setNameFilter] = useState('')
+  const [userFilter, setUserFilter] = useState('')
+  const [exploring, setExploring] = useState([])
+  const [exploringLoading, setExploringLoading] = useState(false)
 
   useEffect(() => {
     async function load() {
@@ -27,6 +46,25 @@ export default function FichariosPage() {
     }
     load()
   }, [session.user.id])
+
+  useEffect(() => {
+    if (tab !== 'explorar') return
+    const timer = setTimeout(async () => {
+      setExploringLoading(true)
+      let q = supabase
+        .from('ficharios')
+        .select('id, name, cols, rows, created_at, profiles!inner(display_name)')
+        .eq('is_public', true)
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (nameFilter.trim()) q = q.ilike('name', `%${nameFilter.trim()}%`)
+      if (userFilter.trim()) q = q.ilike('profiles.display_name', `%${userFilter.trim()}%`)
+      const { data } = await q
+      setExploring(data || [])
+      setExploringLoading(false)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [tab, nameFilter, userFilter])
 
   async function handleDelete(id) {
     if (!window.confirm('Excluir este fichário e todas as suas folhas?')) return
@@ -75,50 +113,125 @@ export default function FichariosPage() {
           </button>
         </div>
 
-        {/* User ficharios */}
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider dark:text-gray-500">Meus Fichários</p>
+        {/* Tabs */}
+        <div className="flex gap-1 mb-4 bg-gray-100 rounded-xl p-1 dark:bg-white/5">
           <button
-            onClick={() => navigate(`/ficharios/new?mode=${mode}`)}
-            className="text-sm font-semibold text-violet-600 hover:text-violet-800 transition-colors dark:text-violet-400 dark:hover:text-violet-300"
+            onClick={() => setTab('meus')}
+            className={`flex-1 py-1.5 text-sm font-semibold rounded-lg transition-colors ${tab === 'meus' ? 'bg-white shadow text-gray-900 dark:bg-white/10 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
           >
-            + Novo
+            Meus Fichários
+          </button>
+          <button
+            onClick={() => setTab('explorar')}
+            className={`flex-1 py-1.5 text-sm font-semibold rounded-lg transition-colors ${tab === 'explorar' ? 'bg-white shadow text-gray-900 dark:bg-white/10 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}
+          >
+            Explorar
           </button>
         </div>
 
-        {loading ? (
-          <p className="text-sm text-gray-400 py-8 text-center dark:text-gray-500">Carregando...</p>
-        ) : ficharios.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-gray-400 text-sm mb-4 dark:text-gray-500">Nenhum fichário criado ainda.</p>
-            <button
-              onClick={() => navigate(`/ficharios/new?mode=${mode}`)}
-              className="px-6 py-3 bg-violet-600 text-white font-semibold rounded-xl hover:bg-violet-700 active:scale-95 transition-all shadow dark:bg-violet-500 dark:hover:bg-violet-600"
-            >
-              Criar primeiro fichário
-            </button>
+        {/* Meus Fichários */}
+        {tab === 'meus' && (
+          <>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider dark:text-gray-500">Meus Fichários</p>
+              <button
+                onClick={() => navigate(`/ficharios/new?mode=${mode}`)}
+                className="text-sm font-semibold text-violet-600 hover:text-violet-800 transition-colors dark:text-violet-400 dark:hover:text-violet-300"
+              >
+                + Novo
+              </button>
+            </div>
+
+            {loading ? (
+              <p className="text-sm text-gray-400 py-8 text-center dark:text-gray-500">Carregando...</p>
+            ) : ficharios.length === 0 ? (
+              <div className="text-center py-12">
+                <p className="text-gray-400 text-sm mb-4 dark:text-gray-500">Nenhum fichário criado ainda.</p>
+                <button
+                  onClick={() => navigate(`/ficharios/new?mode=${mode}`)}
+                  className="px-6 py-3 bg-violet-600 text-white font-semibold rounded-xl hover:bg-violet-700 active:scale-95 transition-all shadow dark:bg-violet-500 dark:hover:bg-violet-600"
+                >
+                  Criar primeiro fichário
+                </button>
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {ficharios.map(f => (
+                  <li key={f.id} className="flex items-center gap-3 superficie-vidro rounded-2xl shadow-sm border border-white/90 px-4 py-3 backdrop-blur-md dark:border-white/10">
+                    <button
+                      onClick={() => navigate(`/ficharios/${f.id}?mode=${mode}`)}
+                      className="flex-1 text-left"
+                    >
+                      <p className="font-semibold text-gray-800 dark:text-gray-200">{f.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{f.is_public ? '🌐 Público' : '🔒 Privado'}</p>
+                    </button>
+                    {f.is_public && (
+                      <button
+                        onClick={() => copy(f.id)}
+                        className="text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-500 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-400"
+                      >
+                        {copiedId === f.id ? '✓' : '🔗'}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleDelete(f.id)}
+                      disabled={deletingId === f.id}
+                      className="text-xs text-red-400 hover:text-red-600 transition-colors disabled:opacity-40 dark:hover:text-red-400"
+                    >
+                      Excluir
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+
+        {/* Explorar */}
+        {tab === 'explorar' && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
+              <input
+                type="text"
+                placeholder="Nome do fichário…"
+                value={nameFilter}
+                onChange={e => setNameFilter(e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
+              />
+              <input
+                type="text"
+                placeholder="Nome do usuário…"
+                value={userFilter}
+                onChange={e => setUserFilter(e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
+              />
+            </div>
+
+            {exploringLoading ? (
+              <p className="text-sm text-gray-400 py-8 text-center dark:text-gray-500">Carregando...</p>
+            ) : exploring.length === 0 ? (
+              <p className="text-sm text-gray-400 py-8 text-center dark:text-gray-500">Nenhum fichário público encontrado.</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {exploring.map(f => (
+                  <li key={f.id} className="flex items-center gap-3 superficie-vidro rounded-2xl shadow-sm border border-white/90 px-4 py-3 backdrop-blur-md dark:border-white/10">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-gray-800 dark:text-gray-200 truncate">{f.name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">
+                        por {f.profiles?.display_name ?? 'Usuário'} · {f.cols}×{f.rows}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => navigate(`/ficharios/${f.id}?mode=${mode}`)}
+                      className="shrink-0 text-xs px-3 py-1.5 bg-violet-600 text-white font-semibold rounded-lg hover:bg-violet-700 transition-colors dark:bg-violet-500 dark:hover:bg-violet-600"
+                    >
+                      Abrir
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {ficharios.map(f => (
-              <li key={f.id} className="flex items-center gap-3 superficie-vidro rounded-2xl shadow-sm border border-white/90 px-4 py-3 backdrop-blur-md dark:border-white/10">
-                <button
-                  onClick={() => navigate(`/ficharios/${f.id}?mode=${mode}`)}
-                  className="flex-1 text-left"
-                >
-                  <p className="font-semibold text-gray-800 dark:text-gray-200">{f.name}</p>
-                  <p className="text-xs text-gray-400 dark:text-gray-500">{f.is_public ? '🌐 Público' : '🔒 Privado'}</p>
-                </button>
-                <button
-                  onClick={() => handleDelete(f.id)}
-                  disabled={deletingId === f.id}
-                  className="text-xs text-red-400 hover:text-red-600 transition-colors disabled:opacity-40 dark:hover:text-red-400"
-                >
-                  Excluir
-                </button>
-              </li>
-            ))}
-          </ul>
         )}
       </div>
     </div>
