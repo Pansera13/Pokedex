@@ -453,6 +453,10 @@ export default function FicharioDetailPage() {
 
   async function handleTogglePublic() {
     const next = !fichario.is_public
+    const msg = next
+      ? 'Tornar este fichário público? Qualquer pessoa com o link poderá ver.'
+      : 'Tornar este fichário privado? O link deixará de funcionar.'
+    if (!window.confirm(msg)) return
     const { data, error } = await supabase
       .from('ficharios')
       .update({ is_public: next })

@@ -208,6 +208,10 @@ export default function GalleryPage() {
   async function handleToggleExtraPublic() {
     if (!extraFicharioId) return
     const next = !extraIsPublic
+    const msg = next
+      ? 'Tornar sua Pokédex pública? Qualquer pessoa com o link poderá ver.'
+      : 'Tornar sua Pokédex privada? O link deixará de funcionar.'
+    if (!window.confirm(msg)) return
     const { data, error } = await supabase
       .from('ficharios')
       .update({ is_public: next })
