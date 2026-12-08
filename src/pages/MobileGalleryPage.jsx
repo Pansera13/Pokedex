@@ -208,8 +208,14 @@ export default function MobileGalleryPage() {
   async function handleToggleExtraPublic() {
     if (!extraFicharioId) return
     const next = !extraIsPublic
-    setExtraIsPublic(next)
-    await supabase.from('ficharios').update({ is_public: next }).eq('id', extraFicharioId)
+    const { data, error } = await supabase
+      .from('ficharios')
+      .update({ is_public: next })
+      .eq('id', extraFicharioId)
+      .select('is_public')
+      .single()
+    if (error || !data) { alert('Erro ao salvar visibilidade. Tente novamente.'); return }
+    setExtraIsPublic(data.is_public)
   }
 
   const savedCols = userSettings.mobile?.cols ?? 2

@@ -453,8 +453,14 @@ export default function FicharioDetailPage() {
 
   async function handleTogglePublic() {
     const next = !fichario.is_public
-    await supabase.from('ficharios').update({ is_public: next }).eq('id', id)
-    setFichario(prev => ({ ...prev, is_public: next }))
+    const { data, error } = await supabase
+      .from('ficharios')
+      .update({ is_public: next })
+      .eq('id', id)
+      .select('is_public')
+      .single()
+    if (error || !data) { alert('Erro ao salvar visibilidade. Tente novamente.'); return }
+    setFichario(prev => ({ ...prev, is_public: data.is_public }))
   }
 
   function handleCopyLink() {
