@@ -16,6 +16,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/ficharios/:id" element={<FicharioDetailPage />} />
       <Route element={<AuthGuard />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/pc" element={<GalleryPage />} />
@@ -23,7 +24,6 @@ export default function App() {
         <Route path="/pokemon/:id" element={<PokemonDetailPage />} />
         <Route path="/ficharios" element={<FichariosPage />} />
         <Route path="/ficharios/new" element={<NewFicharioPage />} />
-        <Route path="/ficharios/:id" element={<FicharioDetailPage />} />
         <Route path="/perfil" element={<ProfilePage />} />
       </Route>
     </Routes>

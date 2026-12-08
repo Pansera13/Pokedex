@@ -409,7 +409,7 @@ export default function FicharioDetailPage() {
   const mobileWrapRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
 
-  const isOwner = fichario?.user_id === session.user.id
+  const isOwner = !!session?.user?.id && fichario?.user_id === session.user.id
   const cols = fichario?.cols ?? 3
   const rows = fichario?.rows ?? 3
   const totalPages = folhas.length
@@ -438,7 +438,7 @@ export default function FicharioDetailPage() {
         .eq('id', id)
         .single()
       if (!fich) { setNotFound(true); setLoading(false); return }
-      if (!fich.is_public && fich.user_id !== session.user.id) { setNotFound(true); setLoading(false); return }
+      if (!fich.is_public && fich.user_id !== session?.user?.id) { setNotFound(true); setLoading(false); return }
       const { data: fl } = await supabase
         .from('folhas')
         .select('id, position, slots')
@@ -449,7 +449,7 @@ export default function FicharioDetailPage() {
       setLoading(false)
     }
     load()
-  }, [id, session.user.id])
+  }, [id, session?.user?.id])
 
   async function handleTogglePublic() {
     const next = !fichario.is_public
