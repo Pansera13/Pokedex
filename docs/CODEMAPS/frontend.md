@@ -1,0 +1,45 @@
+<!-- Generated: 2026-12-09 | Files scanned: 28 | Token estimate: ~650 -->
+# Frontend
+
+## Rotas (src/App.jsx)
+```
+/login, /register            públicas
+/ficharios/:id               pública (fichário público) ou do dono
+<AuthGuard>
+  /                          HomePage          escolhe modo PC ou Mobile
+  /pc                        GalleryPage       Pokédex PC (2 páginas por visualização)
+  /mobile                    MobileGalleryPage Pokédex celular (1 página) + scanner
+  /pokemon/:id               PokemonDetailPage cartas de um Pokémon (CRUD em `cards`)
+  /ficharios                 FichariosPage     "Meus" + "Explorar" (públicos)
+  /ficharios/new             NewFicharioPage   nome, colunas × linhas (fixo), visibilidade
+  /perfil                    ProfilePage       nome e avatar
+```
+
+## Páginas → componentes
+```
+GalleryPage        → Binder, FilterPanel, PokemonCard, CardSearch, UserAvatar
+MobileGalleryPage  → Binder, FilterPanel, PokemonCard, CardSearch, CameraScanner
+FicharioDetailPage → Binder, SlotModal (interno), CameraScanner
+PokemonDetailPage  → CardList, CardForm
+```
+
+## Key Files
+src/pages/FicharioDetailPage.jsx (~950 linhas) folhas lado a lado, mesclar/desmesclar espaços, SlotModal com busca TCGdex
+src/pages/GalleryPage.jsx (~410) Pokédex PC, filtros na URL, folhas extras
+src/pages/MobileGalleryPage.jsx (~420) Pokédex celular, folhas extras, botão de câmera
+src/components/Binder.jsx visual de fichário: Binder, BinderPage, EmptyPocket, binderChromeW/H
+src/components/CameraScanner.jsx (~410) câmera + tesseract.js → TCGdex
+src/components/CardSearch.jsx busca rápida por nome/número
+src/lib/tcgdex.js parseCardNumber, findCardsByNumber, findCardsByName, fetchCardVariants, getCardDetails
+
+## Estado
+- Sessão: contexts/AuthContext.jsx → useAuth() { session, profile, avatar }
+- Tema: hooks/useTheme.js (classe .dark no <html>)
+- Formato da Pokédex: hooks/useUserSettings.js → localStorage `pokedex-settings-<userId>` { pc:{cols,rows}, mobile:{cols,rows} }
+- Filtros e página da Pokédex: query string (min, max, region, collection, status, cols, rows, page)
+- Fichários: estado local da página, gravação otimista direto no Supabase
+
+## Estilo
+Tailwind 4 (@tailwindcss/vite). Utilitários próprios em src/index.css:
+bg-por-do-sol, card-por-do-sol, superficie-vidro, capa-fichario, folha-fichario, bolso-fichario.
+Modo escuro por classe (`@custom-variant dark`).

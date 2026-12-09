@@ -1,0 +1,36 @@
+<!-- Generated: 2026-12-09 | Files scanned: 28 | Token estimate: ~450 -->
+# Dados (Supabase)
+
+Esquema inferido das queries do app; não há migrations no repositório.
+
+## Tabelas
+```
+profiles   id (= auth.users.id), display_name, avatar_url
+cards      id, user_id, pokemon_id, image_url, collection, language, rarity, notes, is_featured
+ficharios  id, user_id, name, is_public, cols, rows, created_at
+folhas     id, fichario_id → ficharios.id, position, slots (jsonb)
+```
+
+## folhas.slots (jsonb, array de cols*rows)
+```
+{ occupied, colspan, rowspan, image_url, collection, language, rarity, notes }
+null = célula coberta por um espaço mesclado (o mestre fica no canto superior esquerdo)
+```
+
+## Regras de negócio
+- Um `is_featured` por pokemon_id; é a carta mostrada na Pokédex.
+- Fichários com nome iniciado em `__` são internos (ex.: `__pokedex_extra__`) e ficam fora da lista.
+- cols/rows do fichário são fixos depois de criado; folhas novas usam makeSlots(cols, rows).
+- Fichário privado só abre para o dono; público abre sem login em /ficharios/:id
+  (policies `ficharios_select_public_anon` e `folhas_select_public_anon`, só leitura para `anon`).
+- Trocar visibilidade: hooks/useFicharioVisibility.js. Excluir: lib/ficharios.js `deleteFichario`
+  (apaga o fichário, folhas saem por ON DELETE CASCADE, imagens de slot-images só depois).
+- "Explorar" faz join `profiles!inner(display_name)` em fichários públicos.
+
+## Storage
+```
+card-images        imagens de cartas da Pokédex (públicas)
+slot-images        <userId>/<ficharioId>/<folhaId>/<slotIdx>.<ext> (públicas)
+avatars            privadas, URL assinada de 7 dias
+placeholder-cards  v2/<pokemonId>.png, carta genérica quando não há foto
+```

@@ -1,22 +1,21 @@
 # Tasks
 
-## 1. tcgdex.js — Suporte a múltiplos idiomas
+> Revisado em 2026-12-09: a implementação seguiu outro caminho do planejado originalmente.
+> Em vez de listar cada idioma como item separado, a busca continua juntando PT e EN e,
+> ao tocar num resultado, abre um seletor com os idiomas disponíveis daquela carta.
 
-- [ ] 1.1 Definir `SUPPORTED_LANGS = ['en', 'pt', 'ja', 'ko']` e substituir `mergeLanguages` por `collectVariants`, que retorna uma entrada `{ id, localId, lang, name, setName, total, image }` por `{cardId, lang}` sem fundir idiomas diferentes; verificar que para uma carta disponível em PT e EN o array retorna dois objetos distintos
-- [ ] 1.2 Atualizar `findCardsByNumber` para chamar `getSets` e `/cards?localId=` para todos os `SUPPORTED_LANGS` em paralelo e passar os resultados para `collectVariants`; verificar que buscar `019` retorna entradas de múltiplos idiomas quando a carta existe em JA ou KO
-- [ ] 1.3 Atualizar `findCardsByName` para chamar `/{lang}/cards?name=` para todos os `SUPPORTED_LANGS` em paralelo e usar `collectVariants`; verificar que buscar "Pikachu" retorna entradas separadas em EN, PT-BR, JA e KO (para os idiomas em que a TCGdex tem essa carta)
-- [ ] 1.4 Atualizar `getCardDetails` com `LANG_MAP = { pt: 'PT_BR', en: 'EN', ja: 'JA', ko: 'KO' }` e fallback `'OTHER'`; remover a chamada extra ao endpoint `/en/cards/` que era usada só para enriquecer o nome em inglês; verificar que selecionar uma carta JA retorna `{ language: 'JA' }` e uma carta KO retorna `{ language: 'KO' }`
+## 1. tcgdex.js — Variantes de idioma
 
-## 2. CardSearch.jsx — Badge de idioma e remoção de englishName
+- [x] 1.1 Definir `VARIANT_LANGS` (pt, en, ja, ko, fr, de, es, it) com sigla e bandeira
+- [x] 1.2 Criar `fetchCardVariants(card)`, que consulta `/{lang}/cards/{id}` em paralelo e retorna só os idiomas em que a carta existe, usando a imagem de cada idioma
+- [x] 1.3 Atualizar `getCardDetails` com `LANG_MAP = { pt: 'PT_BR', en: 'EN', ja: 'JA', ko: 'KO' }` e fallback `'OTHER'`; hoje todo idioma diferente de `pt` vira `EN`; verificar que escolher a versão JA preenche "Japonês" e KO preenche "Coreano"
 
-- [ ] 2.1 Adicionar badge de idioma em cada item da lista usando o campo `card.lang`; mapear visualmente: `pt → PT-BR`, `en → EN`, `ja → JA`, `ko → KO`; verificar que todos os itens exibem o badge correto
-- [ ] 2.2 Remover o bloco que exibia `card.englishName` como segunda linha em itálico (não se aplica mais — cada entrada já exibe o nome no idioma nativo); verificar que a lista não mostra linha duplicada de nome em inglês
+## 2. Interface — Seletor de idioma
+
+- [x] 2.1 `CardSearch.jsx`: tocar num resultado expande o item e mostra um botão por idioma disponível; tocar de novo recolhe
+- [x] 2.2 `FicharioDetailPage.jsx` (SlotModal): mesmo seletor no "Buscar via TCGdex" de um espaço; escolher um idioma preenche os campos do espaço
 
 ## 3. Verificação integrada
 
-- [ ] 3.1 No navegador, buscar "Pikachu" e confirmar que a lista exibe entradas separadas com badges de idioma distintos; selecionar a variante japonesa e confirmar que o formulário de registro abre com `language` pré-preenchido como "Japonês"; selecionar a variante coreana e confirmar "Coreano"
-- [ ] 3.2 No navegador, buscar um número (ex: `025`) e confirmar que variantes de idiomas diferentes do mesmo card aparecem como itens separados na lista
-
-## Workflow follow-up
-
-- Arquivar a change após revisão com `opsx archive`.
+- [ ] 3.1 No navegador, buscar "Pikachu", expandir um resultado e confirmar que aparecem só os idiomas existentes; escolher JA e confirmar "Japonês" no formulário (depende de 1.3)
+- [ ] 3.2 No fichário, abrir um espaço, buscar uma carta, escolher um idioma e confirmar que a imagem e os campos daquele idioma são aplicados

@@ -1,0 +1,39 @@
+# Pokédex TCG
+
+Gerenciador de coleção de cartas Pokémon TCG: Pokédex dos 1025 Pokémon com a carta de cada um,
+e fichários personalizados com folhas de colunas × linhas. Interface e textos em pt-BR.
+
+## Comandos
+- `npm run dev` servidor local (Vite, porta 5173)
+- `npm run build` build de produção (é a única verificação automática; não há testes nem lint)
+- `npm run preview` serve o build
+
+## Stack
+React 19 + Vite 6 + Tailwind 4, React Router 7, Supabase (Auth, Postgres com RLS, Storage),
+TCGdex API para busca de cartas, tesseract.js para OCR da câmera. Deploy na Vercel.
+JavaScript puro (.jsx), sem TypeScript.
+
+## Mapa do código
+Leia `docs/CODEMAPS/` antes de mexer em algo grande:
+- architecture.md visão geral e fluxo de dados
+- frontend.md rotas, páginas, componentes e estado
+- data.md tabelas, formato de `folhas.slots` e buckets do Storage
+- dependencies.md serviços externos e scripts
+
+## Convenções
+- Commits em pt-BR no formato `feat:` / `fix:` (ex.: `feat: pedir confirmação antes de alterar visibilidade do fichário`)
+- Mudanças de funcionalidade passam pelo OpenSpec (`openspec/changes/`)
+- Estilo com classes Tailwind inline + utilitários próprios de src/index.css; todo elemento tem variante `dark:`
+- Telas têm layout PC e celular, escolhido por `?mode=pc|mobile`
+- Gravações no Supabase são otimistas: atualiza o estado local e depois grava
+
+## Regras de negócio que não aparecem óbvias no código
+- Fichários com nome iniciado em `__` são internos (ex.: `__pokedex_extra__`, as folhas extras da Pokédex)
+- Colunas × linhas de um fichário são definidas na criação e não mudam; toda folha nova segue esse formato
+- Visual de fichário (capa, 2 folhas, espiral, bolsos) vem de src/components/Binder.jsx; PC mostra 2 páginas, celular 1
+- Só uma carta `is_featured` por Pokémon; é ela que aparece na Pokédex
+- Fichário público abre sem login em /ficharios/:id
+
+## Cuidados
+- `.env` tem as chaves do Supabase e não vai para o git
+- Mudanças em RLS e Storage afetam dados de todos os usuários: revisar antes de aplicar
