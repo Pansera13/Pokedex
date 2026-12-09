@@ -4,6 +4,14 @@ import { supabase } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
 import UserAvatar from '../components/UserAvatar'
 import { useAuth } from '../contexts/AuthContext'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { deleteFichario } from '../lib/ficharios'
+
+// Fichários internos começam com "__" (ex.: __pokedex_extra__). No LIKE o "_" é coringa
+// de um caractere, então precisa de escape: sem ele, '__%' escondia todo nome com 2+ letras.
+const INTERNAL_NAME_PATTERN = '\\_\\_%'
+// Texto digitado na busca é literal: "%" e "_" não podem virar coringas
+const escapeLike = text => text.replace(/[\\%_]/g, '\\$&')
 
 function useCopyLink() {
   const [copiedId, setCopiedId] = useState(null)
@@ -26,6 +34,9 @@ export default function FichariosPage() {
   const [ficharios, setFicharios] = useState([])
   const [loading, setLoading] = useState(true)
   const [deletingId, setDeletingId] = useState(null)
+  const [pendingDelete, setPendingDelete] = useState(null) // fichário aguardando confirmação
+  const [deleteError, setDeleteError] = useState('')
+  const [listError, setListError] = useState('')
   const { copiedId, copy } = useCopyLink()
 
   // Explorar state
@@ -36,43 +47,59 @@ export default function FichariosPage() {
 
   useEffect(() => {
     async function load() {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('ficharios')
         .select('id, name, is_public, cols, rows, created_at')
         .eq('user_id', session.user.id)
-        .not('name', 'like', '__%')
+        .not('name', 'like', INTERNAL_NAME_PATTERN)
         .order('created_at', { ascending: false })
-      setFicharios(data || [])
-      setLoading(false)
+      if (error) setListError(`Não foi possível carregar seus fichários. ${error.message}`)
+      else setFicharios(data || [])
     }
-    load()
+    load().finally(() => setLoading(false))
   }, [session.user.id])
 
   useEffect(() => {
     if (tab !== 'explorar') return
+    let cancelled = false // evita que uma busca antiga sobrescreva a mais nova
     const timer = setTimeout(async () => {
       setExploringLoading(true)
-      let q = supabase
-        .from('ficharios')
-        .select('id, name, cols, rows, created_at, profiles!inner(display_name)')
-        .eq('is_public', true)
-        .order('created_at', { ascending: false })
-        .limit(50)
-      if (nameFilter.trim()) q = q.ilike('name', `%${nameFilter.trim()}%`)
-      if (userFilter.trim()) q = q.ilike('profiles.display_name', `%${userFilter.trim()}%`)
-      const { data } = await q
-      setExploring(data || [])
-      setExploringLoading(false)
+      setListError('')
+      try {
+        let q = supabase
+          .from('ficharios')
+          .select('id, name, cols, rows, created_at, profiles!inner(display_name)')
+          .eq('is_public', true)
+          .not('name', 'like', INTERNAL_NAME_PATTERN)
+          .order('created_at', { ascending: false })
+          .limit(50)
+        if (nameFilter.trim()) q = q.ilike('name', `%${escapeLike(nameFilter.trim())}%`)
+        if (userFilter.trim()) q = q.ilike('profiles.display_name', `%${escapeLike(userFilter.trim())}%`)
+        const { data, error } = await q
+        if (cancelled) return
+        if (error) setListError(`Não foi possível buscar fichários públicos. ${error.message}`)
+        else setExploring(data || [])
+      } finally {
+        if (!cancelled) setExploringLoading(false)
+      }
     }, 300)
-    return () => clearTimeout(timer)
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [tab, nameFilter, userFilter])
 
-  async function handleDelete(id) {
-    if (!window.confirm('Excluir este fichário e todas as suas folhas?')) return
+  function askDelete(fichario) {
+    setDeleteError('')
+    setPendingDelete(fichario)
+  }
+
+  async function handleDelete() {
+    const { id } = pendingDelete
     setDeletingId(id)
-    await supabase.from('ficharios').delete().eq('id', id)
-    setFicharios(prev => prev.filter(f => f.id !== id))
+    setDeleteError('')
+    const err = await deleteFichario(id)
     setDeletingId(null)
+    if (err) { setDeleteError(`Não foi possível excluir. ${err}`); return }
+    setFicharios(prev => prev.filter(f => f.id !== id))
+    setPendingDelete(null)
   }
 
   const handleSignOut = async () => {
@@ -130,6 +157,8 @@ export default function FichariosPage() {
           </button>
         </div>
 
+        {listError && <p role="alert" className="mb-3 text-sm text-red-500 dark:text-red-400">{listError}</p>}
+
         {/* Meus Fichários */}
         {tab === 'meus' && (
           <>
@@ -175,7 +204,7 @@ export default function FichariosPage() {
                       </button>
                     )}
                     <button
-                      onClick={() => handleDelete(f.id)}
+                      onClick={() => askDelete(f)}
                       disabled={deletingId === f.id}
                       className="text-xs text-red-400 hover:text-red-600 transition-colors disabled:opacity-40 dark:hover:text-red-400"
                     >
@@ -235,6 +264,19 @@ export default function FichariosPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={!!pendingDelete}
+        danger
+        title="Excluir este fichário?"
+        message={pendingDelete && `"${pendingDelete.name}" e todas as suas folhas, com as imagens enviadas, serão apagados. Isso não pode ser desfeito.`}
+        confirmLabel="Excluir fichário"
+        busy={!!deletingId}
+        busyLabel="Excluindo…"
+        error={deleteError}
+        onConfirm={handleDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   )
 }

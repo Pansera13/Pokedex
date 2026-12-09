@@ -149,6 +149,9 @@ export async function fetchCardVariants(card) {
   return results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value)
 }
 
+// Idioma da TCGdex → valor do campo "Idioma" do CardForm (fr, de, es, it… viram "Outro")
+const LANG_MAP = { pt: 'PT_BR', en: 'EN', ja: 'JA', ko: 'KO' }
+
 // Detalhes da carta escolhida no formato do CardForm
 export async function getCardDetails(card) {
   const [detail, english] = await Promise.all([
@@ -161,7 +164,7 @@ export async function getCardDetails(card) {
     image_url: card.image ? `${card.image}/high.webp` : null,
     collection: info?.set?.name ?? card.setName,
     rarity: mapRarity(english?.rarity ?? info?.rarity),
-    language: card.lang === 'pt' ? 'PT_BR' : 'EN',
+    language: LANG_MAP[card.lang] ?? 'OTHER',
     notes: `${card.localId}/${card.total ?? '?'}`,
   }
 }

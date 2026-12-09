@@ -89,20 +89,32 @@ export default function NewFicharioPage() {
               <span className="text-xs text-gray-400 ml-1 dark:text-gray-500">= {cols * rows} espaços</span>
             </div>
 
-            {/* Preview */}
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              O formato fica fixo depois de criar: toda folha nova seguirá esse padrão.
+            </p>
+
+            {/* Preview: duas folhas abertas, como um fichário real.
+                Altura fixa e casas calculadas para caber (unidades cqw/cqh do container),
+                assim mudar colunas/linhas não empurra o resto do formulário. */}
             <div className="superficie-vidro border border-white/90 rounded-xl p-3 backdrop-blur-md dark:border-white/10">
               <p className="text-xs text-gray-400 mb-2 dark:text-gray-500">Pré-visualização</p>
               <div
-                className="grid gap-1"
-                style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+                className="h-44 flex items-center justify-center [container-type:size]"
+                style={{
+                  '--cell': `min(((100cqw - 18px) / 2 - 12px - ${cols - 1} * 2px) / ${cols}, (100cqh - 24px - ${rows - 1} * 2px) / ${rows} * 63 / 88)`,
+                }}
               >
-                {Array.from({ length: cols * rows }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="bg-gray-100 rounded border border-gray-200 dark:bg-white/10 dark:border-white/15"
-                    style={{ aspectRatio: '63 / 88' }}
-                  />
-                ))}
+                <div className="capa-fichario rounded-xl p-1.5 inline-flex gap-1.5">
+                  {[0, 1].map(page => (
+                    <div key={page} className="folha-fichario rounded-md p-1.5">
+                      <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${cols}, var(--cell))`, gridAutoRows: 'calc(var(--cell) * 88 / 63)' }}>
+                        {Array.from({ length: cols * rows }).map((_, i) => (
+                          <div key={i} className="bolso-fichario rounded-sm" />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

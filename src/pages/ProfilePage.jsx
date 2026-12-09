@@ -26,12 +26,18 @@ export default function ProfilePage() {
     setNameError('')
     setSavingName(true)
     const trimmed = name.trim()
-    await supabase.from('profiles').upsert({ id: session.user.id, display_name: trimmed })
-    await supabase.auth.updateUser({ data: { display_name: trimmed } })
-    setProfile(prev => ({ ...prev, display_name: trimmed }))
-    setNameSuccess(true)
-    setTimeout(() => setNameSuccess(false), 2500)
-    setSavingName(false)
+    try {
+      const { error: profileErr } = await supabase.from('profiles').upsert({ id: session.user.id, display_name: trimmed })
+      if (profileErr) { setNameError(`Não foi possível salvar o nome. ${profileErr.message}`); return }
+      // O nome também fica nos dados da conta (usado ao recriar o perfil no login)
+      const { error: userErr } = await supabase.auth.updateUser({ data: { display_name: trimmed } })
+      if (userErr) console.warn('Nome salvo no perfil, mas não nos dados da conta:', userErr.message)
+      setProfile(prev => ({ ...prev, display_name: trimmed }))
+      setNameSuccess(true)
+      setTimeout(() => setNameSuccess(false), 2500)
+    } finally {
+      setSavingName(false)
+    }
   }
 
   async function handleFileChange(e) {
@@ -50,29 +56,30 @@ export default function ProfilePage() {
     setPhotoError('')
     setUploadingPhoto(true)
 
-    const ext = file.name.split('.').pop()
-    const path = `${session.user.id}/avatar.${ext}`
+    try {
+      const ext = file.name.split('.').pop()
+      const path = `${session.user.id}/avatar.${ext}`
 
-    const { error: uploadError } = await supabase.storage
-      .from('avatars')
-      .upload(path, file, { upsert: true, contentType: file.type })
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(path, file, { upsert: true, contentType: file.type })
+      if (uploadError) { setPhotoError('Erro ao enviar a foto. Tente novamente.'); return }
 
-    if (uploadError) {
-      setPhotoError('Erro ao enviar a foto. Tente novamente.')
+      // Sem gravar avatar_url no perfil, a foto sumiria no próximo login
+      const { error: profileErr } = await supabase.from('profiles')
+        .upsert({ id: session.user.id, display_name: profile?.display_name ?? name, avatar_url: path })
+      if (profileErr) { setPhotoError(`A foto foi enviada, mas não foi salva no perfil. ${profileErr.message}`); return }
+
+      const { data: signed } = await supabase.storage
+        .from('avatars')
+        .createSignedUrl(path, 60 * 60 * 24 * 7)
+
+      const signedUrl = signed?.signedUrl ?? null
+      setPreviewUrl(signedUrl)
+      setProfile(prev => ({ ...prev, avatar_url: path, avatarSignedUrl: signedUrl }))
+    } finally {
       setUploadingPhoto(false)
-      return
     }
-
-    await supabase.from('profiles').upsert({ id: session.user.id, display_name: profile?.display_name ?? name, avatar_url: path })
-
-    const { data: signed } = await supabase.storage
-      .from('avatars')
-      .createSignedUrl(path, 60 * 60 * 24 * 7)
-
-    const signedUrl = signed?.signedUrl ?? null
-    setPreviewUrl(signedUrl)
-    setProfile(prev => ({ ...prev, avatar_url: path, avatarSignedUrl: signedUrl }))
-    setUploadingPhoto(false)
   }
 
   const initial = (profile?.display_name ?? name).charAt(0).toUpperCase() || '?'

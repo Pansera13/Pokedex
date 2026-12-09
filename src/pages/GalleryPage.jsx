@@ -9,6 +9,10 @@ import PokemonCard from '../components/PokemonCard'
 import CardSearch from '../components/CardSearch'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
+import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { getOrCreatePokedexExtra } from '../lib/ficharios'
+import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentBox } from '../components/Binder'
 
 const EXTRA_COLS = 3
 const CARD_MAX_H = 211 // 5.59cm em px — proporção real da carta (63×88mm)
@@ -109,50 +113,47 @@ export default function GalleryPage() {
   const [extraFicharioId, setExtraFicharioId] = useState(null)
   const [extraFolhas, setExtraFolhas] = useState([])
   const [extraIsPublic, setExtraIsPublic] = useState(false)
+  const [extraError, setExtraError] = useState('')
+
+  function flashExtra(msg) {
+    setExtraError(msg)
+    setTimeout(() => setExtraError(''), 5000)
+  }
 
   useEffect(() => {
-    const MARKER = '__pokedex_extra__'
     const LEGACY_KEY = `pokedex-folhas-${session.user.id}`
     async function initExtra() {
-      let { data: fich } = await supabase
-        .from('ficharios')
-        .select('id, is_public')
-        .eq('user_id', session.user.id)
-        .eq('name', MARKER)
-        .maybeSingle()
-      let isNew = false
-      if (!fich) {
-        const { data } = await supabase
-          .from('ficharios')
-          .insert({ user_id: session.user.id, name: MARKER, is_public: false, cols: 3, rows: 3 })
-          .select('id, is_public')
-          .single()
-        fich = data
-        isNew = true
-      }
-      if (!fich) return
+      const { fichario: fich, isNew, error } = await getOrCreatePokedexExtra(session.user.id)
+      if (error || !fich) { console.warn('Não foi possível carregar a Pokédex:', error); return }
       setExtraFicharioId(fich.id)
       setExtraIsPublic(fich.is_public ?? false)
       if (isNew) {
         try {
           const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || '[]')
           if (Array.isArray(legacy) && legacy.length > 0) {
-            const { data: migrated } = await supabase
+            const { data: migrated, error: migErr } = await supabase
               .from('folhas')
               .insert(legacy.map((slots, i) => ({ fichario_id: fich.id, position: i, slots })))
               .select('id, position, slots')
-            setExtraFolhas(migrated || [])
-            localStorage.removeItem(LEGACY_KEY)
-            return
+            // Só apaga a cópia local se as folhas foram gravadas no banco
+            if (!migErr && migrated?.length) {
+              setExtraFolhas(migrated)
+              localStorage.removeItem(LEGACY_KEY)
+              return
+            }
+            console.warn('Folhas antigas não migradas, mantidas no navegador:', migErr?.message)
           }
-        } catch {}
+        } catch (err) {
+          console.warn('Não foi possível ler as folhas antigas do navegador:', err)
+        }
       }
-      const { data: fl } = await supabase
+      const { data: fl, error: flErr } = await supabase
         .from('folhas')
         .select('id, position, slots')
         .eq('fichario_id', fich.id)
         .order('position', { ascending: true })
-      setExtraFolhas(fl || [])
+      if (flErr) flashExtra(`Não foi possível carregar as folhas extras. ${flErr.message}`)
+      else setExtraFolhas(fl || [])
     }
     initExtra()
   }, [session.user.id])
@@ -160,18 +161,27 @@ export default function GalleryPage() {
   async function addFolha() {
     if (!extraFicharioId) return
     const newSlots = Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))
-    const { data } = await supabase
+    const position = extraFolhas.reduce((max, f) => Math.max(max, f.position), -1) + 1
+    const { data, error } = await supabase
       .from('folhas')
-      .insert({ fichario_id: extraFicharioId, position: extraFolhas.length, slots: newSlots })
+      .insert({ fichario_id: extraFicharioId, position, slots: newSlots })
       .select('id, position, slots')
       .single()
-    if (data) setExtraFolhas(prev => [...prev, data])
+    if (error || !data) { flashExtra(`Não foi possível adicionar a folha. ${error?.message ?? ''}`); return }
+    setExtraFolhas(prev => [...prev, data])
+  }
+  // Grava otimista e volta ao estado anterior se o banco recusar
+  async function saveExtraSlots(folha, newSlots) {
+    setExtraFolhas(prev => prev.map(item => item.id !== folha.id ? item : { ...item, slots: newSlots }))
+    const { data, error } = await supabase.from('folhas').update({ slots: newSlots }).eq('id', folha.id).select('id')
+    if (!error && data?.length) return
+    setExtraFolhas(prev => prev.map(item => item.id !== folha.id ? item : { ...item, slots: folha.slots }))
+    flashExtra(`Não foi possível salvar a folha. ${error?.message ?? 'O banco não confirmou a alteração.'}`)
   }
   async function toggleSlot(fi, si) {
     const f = extraFolhas[fi]
     const newSlots = f.slots.map((s, j) => j !== si ? s : { ...s, occupied: !s.occupied })
-    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
-    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
+    await saveExtraSlots(f, newSlots)
   }
   async function mergeSlots(fi, selectedIndices, { minR, minC, maxR, maxC }) {
     const f = extraFolhas[fi]
@@ -184,8 +194,7 @@ export default function GalleryPage() {
       if (r === minR && c === minC) return { occupied: false, colspan, rowspan }
       return null
     })
-    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
-    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
+    await saveExtraSlots(f, newSlots)
   }
   async function unmergeSlots(fi, masterIdx, masterSlot) {
     const f = extraFolhas[fi]
@@ -197,30 +206,24 @@ export default function GalleryPage() {
         return { occupied: false, colspan: 1, rowspan: 1 }
       return s
     })
-    setExtraFolhas(prev => prev.map((item, i) => i !== fi ? item : { ...item, slots: newSlots }))
-    await supabase.from('folhas').update({ slots: newSlots }).eq('id', f.id)
+    await saveExtraSlots(f, newSlots)
   }
   async function deleteExtraFolha(fi) {
     const f = extraFolhas[fi]
-    setExtraFolhas(prev => prev.filter((_, i) => i !== fi))
-    await supabase.from('folhas').delete().eq('id', f.id)
+    setExtraFolhas(prev => prev.filter(item => item.id !== f.id))
+    const { data, error } = await supabase.from('folhas').delete().eq('id', f.id).select('id')
+    if (!error && data?.length) return
+    // Recoloca a folha no lugar original
+    setExtraFolhas(prev => [...prev, f].sort((a, b) => a.position - b.position))
+    flashExtra(`Não foi possível excluir a folha. ${error?.message ?? ''}`)
   }
-  async function handleToggleExtraPublic() {
-    if (!extraFicharioId) return
-    const next = !extraIsPublic
-    const msg = next
-      ? 'Tornar sua Pokédex pública? Qualquer pessoa com o link poderá ver.'
-      : 'Tornar sua Pokédex privada? O link deixará de funcionar.'
-    if (!window.confirm(msg)) return
-    const { data, error } = await supabase
-      .from('ficharios')
-      .update({ is_public: next })
-      .eq('id', extraFicharioId)
-      .select('is_public')
-      .single()
-    if (error || !data) { alert('Erro ao salvar visibilidade. Tente novamente.'); return }
-    setExtraIsPublic(data.is_public)
-  }
+  const visibility = useFicharioVisibility({
+    ficharioId: extraFicharioId,
+    isPublic: extraIsPublic,
+    onSaved: setExtraIsPublic,
+    nome: 'sua Pokédex',
+    feminino: true,
+  })
 
   useEffect(() => {
     async function load() {
@@ -262,9 +265,13 @@ export default function GalleryPage() {
     return true
   }), [cardMap, minNum, maxNum, region, collection, status])
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage))
+  // Cada visualização mostra duas páginas do fichário (esquerda e direita)
+  const spreadSize = perPage * 2
+  const totalPages = Math.max(1, Math.ceil(filtered.length / spreadSize))
   const currentPage = Math.min(page, totalPages)
-  const pageItems = useMemo(() => filtered.slice((currentPage - 1) * perPage, currentPage * perPage), [filtered, currentPage, perPage])
+  const spreadItems = useMemo(() => filtered.slice((currentPage - 1) * spreadSize, currentPage * spreadSize), [filtered, currentPage, spreadSize])
+  const leftItems = spreadItems.slice(0, perPage)
+  const rightItems = spreadItems.slice(perPage)
 
   const setPage = p => {
     const next = new URLSearchParams(searchParams)
@@ -281,17 +288,34 @@ export default function GalleryPage() {
   }
   const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
 
-  // Diminui as cartas quando as linhas não cabem na altura disponível
-  const [gridAreaH, setGridAreaH] = useState(0)
+  // Diminui as cartas quando as duas páginas não cabem na área disponível
+  const [gridArea, setGridArea] = useState({ w: 0, h: 0 })
   const gridObserver = useRef(null)
   const gridAreaRef = useCallback(el => {
     gridObserver.current?.disconnect()
     if (!el) return
-    gridObserver.current = new ResizeObserver(([entry]) => setGridAreaH(entry.contentRect.height))
+    setGridArea(contentBox(el)) // mede já ao montar, sem esperar o ResizeObserver
+    gridObserver.current = new ResizeObserver(([entry]) => setGridArea({ w: entry.contentRect.width, h: entry.contentRect.height }))
     gridObserver.current.observe(el)
   }, [])
-  const cardH = gridAreaH > 0 ? Math.max(80, Math.min(CARD_MAX_H, (gridAreaH - GRID_GAP * (rows - 1)) / rows)) : CARD_MAX_H
+  const fitH = (gridArea.h - binderChromeH(true) - GRID_GAP * (rows - 1)) / rows
+  const fitW = ((gridArea.w - binderChromeW(2)) / 2 - GRID_GAP * (cols - 1)) / cols * 88 / 63
+  const cardH = gridArea.h > 0 ? Math.max(60, Math.min(CARD_MAX_H, fitH, fitW)) : CARD_MAX_H
   const cardW = cardH * 63 / 88
+  const pageGridStyle = { gap: GRID_GAP, gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridAutoRows: `${cardH}px` }
+
+  const renderPage = (items, side, pageNum) => (
+    <BinderPage side={side} label={`pág. ${pageNum}`}>
+      <div className="grid" style={pageGridStyle}>
+        {items.map(pokemon => (
+          <div key={pokemon.id} className="bolso-fichario rounded-lg p-0.5">
+            <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} />
+          </div>
+        ))}
+        {Array.from({ length: perPage - items.length }).map((_, i) => <EmptyPocket key={`vazio-${i}`} />)}
+      </div>
+    </BinderPage>
+  )
 
   return (
     <div className="h-screen overflow-hidden flex flex-col bg-por-do-sol">
@@ -303,7 +327,7 @@ export default function GalleryPage() {
           {extraFicharioId && (
             <>
               <button
-                onClick={handleToggleExtraPublic}
+                onClick={visibility.request}
                 className="text-xs px-2.5 py-1 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
               >
                 {extraIsPublic ? '🌐 Público' : '🔒 Privado'}
@@ -333,14 +357,14 @@ export default function GalleryPage() {
         </div>
 
         <div className="shrink-0 superficie-vidro border border-white/70 rounded-xl px-4 py-2.5 flex items-center gap-4 dark:border-white/10 backdrop-blur-md">
-          <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Formato do fichário:</span>
+          <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Formato de cada página:</span>
           <div className="flex items-center gap-2">
             <span className="text-xs text-gray-500 dark:text-gray-400">Colunas</span>
             <input type="number" min="1" max="20" value={cols} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(v, rows) }} onWheel={e => e.target.blur()} className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
             <span className="text-gray-400 font-medium dark:text-gray-500">×</span>
             <span className="text-xs text-gray-500 dark:text-gray-400">Linhas</span>
             <input type="number" min="1" max="20" value={rows} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(cols, v) }} onWheel={e => e.target.blur()} className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
-            <span className="text-xs text-gray-400 dark:text-gray-500">= {perPage} cartas por página</span>
+            <span className="text-xs text-gray-400 dark:text-gray-500">= {perPage} cartas por página · {spreadSize} nas duas páginas</span>
           </div>
         </div>
 
@@ -349,15 +373,14 @@ export default function GalleryPage() {
         ) : (
           <>
             <div ref={gridAreaRef} className="flex-1 min-h-0 overflow-auto">
-              <div className="flex justify-center items-start">
+              <div className="flex justify-center-safe items-start">
                 {filtered.length === 0 ? (
                   <p className="text-gray-400 py-16 text-sm dark:text-gray-500">Nenhum Pokémon encontrado com esses filtros.</p>
                 ) : (
-                  <div className="grid" style={{ gap: GRID_GAP, gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridAutoRows: `${cardH}px` }}>
-                    {pageItems.map(pokemon => (
-                      <PokemonCard key={pokemon.id} pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} />
-                    ))}
-                  </div>
+                  <Binder
+                    left={renderPage(leftItems, 'left', currentPage * 2 - 1)}
+                    right={renderPage(rightItems, 'right', currentPage * 2)}
+                  />
                 )}
               </div>
 
@@ -391,6 +414,10 @@ export default function GalleryPage() {
           </>
         )}
       </div>
+      {extraError && (
+        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-sm px-4 py-2 rounded-xl bg-red-600 text-white text-sm shadow-lg dark:bg-red-500">{extraError}</div>
+      )}
+      <ConfirmDialog {...visibility.dialogProps} />
     </div>
   )
 }

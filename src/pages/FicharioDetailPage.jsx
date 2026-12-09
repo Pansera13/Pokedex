@@ -3,12 +3,17 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
 import CameraScanner from '../components/CameraScanner'
+import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentBox } from '../components/Binder'
 import { useAuth } from '../contexts/AuthContext'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
+import { deleteFichario } from '../lib/ficharios'
 import { findCardsByName, findCardsByNumber, parseCardNumber, getCardDetails, fetchCardVariants } from '../lib/tcgdex'
 
 const CARD_RATIO = 88 / 63
 const HAS_CAMERA = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 const GAP = 8
+const CARD_MAX_H = 211 // 5.59cm em px — proporção real da carta (63×88mm)
 
 const LANGUAGES = [
   { value: 'JA', label: 'Japonês' },
@@ -34,6 +39,9 @@ function makeSlots(cols, rows) {
   return Array.from({ length: cols * rows }, makeSlot)
 }
 
+// Caminho do arquivo no bucket slot-images (sem o "?v=" usado para furar o cache do navegador)
+const slotImagePath = url => url?.match(/\/slot-images\/([^?]+)/)?.[1] ?? null
+
 function toRC(idx, cols) { return [Math.floor(idx / cols), idx % cols] }
 
 function validateRect(selected, cols) {
@@ -57,6 +65,8 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
   const [notes, setNotes] = useState(slot.notes ?? '')
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [removedPath, setRemovedPath] = useState(null) // imagem a apagar do Storage só depois de salvar
   const fileRef = useRef(null)
   const isMerged = slot.colspan > 1 || slot.rowspan > 1
 
@@ -121,21 +131,28 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
     const file = e.target.files[0]
     if (!file) return
     setUploading(true)
-    const ext = file.name.split('.').pop()
-    const path = `${session.user.id}/${ficharioId}/${folha.id}/${slotIdx}.${ext}`
-    const { error } = await supabase.storage.from('slot-images').upload(path, file, { upsert: true })
-    if (error) {
-      alert(`Erro no upload: ${error.message}`)
-    } else {
-      setImageUrl(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/slot-images/${path}`)
+    setSaveError('')
+    try {
+      const ext = file.name.split('.').pop()
+      const path = `${session.user.id}/${ficharioId}/${folha.id}/${slotIdx}.${ext}`
+      const { error } = await supabase.storage.from('slot-images').upload(path, file, { upsert: true })
+      if (error) {
+        setSaveError(`Erro no upload: ${error.message}`)
+      } else {
+        // O caminho é sempre o mesmo por espaço: o ?v= força o navegador a buscar a imagem nova
+        setImageUrl(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/slot-images/${path}?v=${Date.now()}`)
+        if (removedPath === path) setRemovedPath(null)
+      }
+    } finally {
+      setUploading(false)
     }
-    setUploading(false)
   }
 
   async function handleSave(e) {
     e.preventDefault()
     setSaving(true)
-    await onSave(slotIdx, {
+    setSaveError('')
+    const err = await onSave(slotIdx, {
       ...slot,
       occupied: true,
       image_url: imageUrl || null,
@@ -145,13 +162,16 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
       notes: notes || null,
     })
     setSaving(false)
+    if (err) { setSaveError(`Não foi possível salvar. ${err}`); return }
+    if (removedPath) await supabase.storage.from('slot-images').remove([removedPath])
     onClose()
   }
 
-  async function handleRemoveImage() {
+  // Só marca para remoção: o arquivo sai do Storage quando o espaço for salvo (cancelar não perde a imagem)
+  function handleRemoveImage() {
     if (!imageUrl) return
-    const match = imageUrl.match(/\/slot-images\/(.+)$/)
-    if (match) await supabase.storage.from('slot-images').remove([match[1]])
+    const path = slotImagePath(imageUrl)
+    if (path) setRemovedPath(path)
     setImageUrl('')
   }
 
@@ -219,7 +239,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
                   {tcgStatus === 'done' && tcgResults.length > 0 && (
                     <ul className="flex flex-col gap-1 max-h-56 overflow-y-auto">
                       {tcgResults.slice(0, 50).map(card => (
-                        <li key={card.id} className="rounded-lg border border-gray-100 dark:border-white/10 overflow-hidden">
+                        <li key={card.id} className="shrink-0 rounded-lg border border-gray-100 dark:border-white/10 overflow-hidden">
                           <button
                             type="button"
                             onClick={() => expandCard(card)}
@@ -344,6 +364,8 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
             )}
           </div>
 
+          {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
+
           {isOwner && (
             <div className="flex flex-col gap-2 pt-2 border-t border-gray-100 dark:border-white/10">
               {/* Save */}
@@ -360,7 +382,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
 
               {/* Clear slot */}
               {slot.occupied && (
-                <button type="button" onClick={() => { onClear(slotIdx); onClose() }}
+                <button type="button" onClick={async () => { if (!(await onClear(slotIdx))) onClose() }}
                   className="w-full py-2.5 border border-gray-200 text-gray-500 rounded-xl hover:bg-gray-50 transition-colors text-sm dark:border-white/15 dark:text-gray-400 dark:hover:bg-white/10">
                   Desmarcar espaço
                 </button>
@@ -388,83 +410,107 @@ export default function FicharioDetailPage() {
   const [searchParams] = useSearchParams()
   const mode = searchParams.get('mode') || 'pc'
   const isPC = mode !== 'mobile'
-  const { session } = useAuth()
+  const { session, loading: authLoading } = useAuth()
 
   const [fichario, setFichario] = useState(null)
   const [folhas, setFolhas] = useState([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [addingFolha, setAddingFolha] = useState(false)
   const [deletingFolha, setDeletingFolha] = useState(false)
   const [deleteMsg, setDeleteMsg] = useState('')
+  // Cada "página" da navegação é uma visualização: duas folhas no PC, uma no celular
   const [currentPage, setCurrentPage] = useState(1)
   const [mergeMode, setMergeMode] = useState(false)
   const [unmergeMode, setUnmergeMode] = useState(false)
+  const [selFolhaIdx, setSelFolhaIdx] = useState(null)
   const [selected, setSelected] = useState([])
-  const [openSlotIdx, setOpenSlotIdx] = useState(null)
+  const [openSlot, setOpenSlot] = useState(null) // { fi, idx }
   const [copied, setCopied] = useState(false)
   const [editingName, setEditingName] = useState(false)
   const [nameInput, setNameInput] = useState('')
 
-  const mobileWrapRef = useRef(null)
-  const [containerWidth, setContainerWidth] = useState(0)
-
   const isOwner = !!session?.user?.id && fichario?.user_id === session.user.id
   const cols = fichario?.cols ?? 3
   const rows = fichario?.rows ?? 3
-  const totalPages = folhas.length
+  const perView = isPC ? 2 : 1
+  const totalPages = Math.ceil(folhas.length / perView)
   const page = Math.min(Math.max(currentPage, 1), totalPages || 1)
-  const folha = folhas[page - 1] ?? null
-  const slots = folha?.slots ?? []
+  const firstFi = (page - 1) * perView
   const { valid: rectValid } = validateRect(selected, cols)
 
-  useEffect(() => {
-    if (isPC) return
-    const el = mobileWrapRef.current
+  // Mede a área disponível para encaixar as folhas sem rolagem
+  const [area, setArea] = useState({ w: 0, h: 0 })
+  const areaObserver = useRef(null)
+  const areaRef = useCallback(el => {
+    areaObserver.current?.disconnect()
     if (!el) return
-    const obs = new ResizeObserver(entries => setContainerWidth(entries[0].contentRect.width))
-    obs.observe(el)
-    return () => obs.disconnect()
-  }, [isPC, loading])
+    // Mede já ao montar: o ResizeObserver pode demorar (aba em segundo plano) e, sem medida, as cartas
+    // ficariam no tamanho máximo e o fichário estouraria a tela
+    setArea(contentBox(el))
+    areaObserver.current = new ResizeObserver(([entry]) => setArea({ w: entry.contentRect.width, h: entry.contentRect.height }))
+    areaObserver.current.observe(el)
+  }, [])
 
-  const fluidCardWidth = containerWidth > 0 ? (containerWidth - GAP * (cols - 1)) / cols : 0
-  const fluidCardHeight = fluidCardWidth * CARD_RATIO
+  let cardH
+  if (isPC) {
+    const fitH = (area.h - binderChromeH(true) - GAP * (rows - 1)) / rows
+    const fitW = ((area.w - binderChromeW(2)) / 2 - GAP * (cols - 1)) / cols * CARD_RATIO
+    cardH = area.h > 0 ? Math.max(60, Math.min(CARD_MAX_H, fitH, fitW)) : CARD_MAX_H
+  } else {
+    const fitW = (area.w - binderChromeW(1) - GAP * (cols - 1)) / cols
+    cardH = area.w > 0 ? fitW * CARD_RATIO : 0
+  }
+  const cardW = cardH / CARD_RATIO
 
   useEffect(() => {
+    // Esta rota é pública: sem esperar o login ser recuperado, o dono seria tratado como visitante
+    // e o próprio fichário privado apareceria como "não encontrado" ao abrir pelo link ou recarregar
+    if (authLoading) return
+    setLoading(true)
+    setNotFound(false)
+    setLoadError('')
     async function load() {
-      const { data: fich } = await supabase
+      const { data: fich, error: fichErr } = await supabase
         .from('ficharios')
         .select('id, user_id, name, is_public, cols, rows, created_at')
         .eq('id', id)
-        .single()
-      if (!fich) { setNotFound(true); setLoading(false); return }
-      if (!fich.is_public && fich.user_id !== session?.user?.id) { setNotFound(true); setLoading(false); return }
-      const { data: fl } = await supabase
+        .maybeSingle()
+      // Sem linha = não existe ou não é visível para quem está vendo; erro = falha de rede/servidor
+      if (fichErr) throw fichErr
+      if (!fich || (!fich.is_public && fich.user_id !== session?.user?.id)) { setNotFound(true); return }
+      const { data: fl, error: folhasErr } = await supabase
         .from('folhas')
         .select('id, position, slots')
         .eq('fichario_id', id)
         .order('position', { ascending: true })
+      if (folhasErr) throw folhasErr
       setFichario(fich)
       setFolhas(fl || [])
-      setLoading(false)
     }
     load()
-  }, [id, session?.user?.id])
+      .catch(err => setLoadError(err?.message ?? 'Falha de conexão.'))
+      .finally(() => setLoading(false))
+  }, [id, session?.user?.id, authLoading])
 
-  async function handleTogglePublic() {
-    const next = !fichario.is_public
-    const msg = next
-      ? 'Tornar este fichário público? Qualquer pessoa com o link poderá ver.'
-      : 'Tornar este fichário privado? O link deixará de funcionar.'
-    if (!window.confirm(msg)) return
-    const { data, error } = await supabase
-      .from('ficharios')
-      .update({ is_public: next })
-      .eq('id', id)
-      .select('is_public')
-      .single()
-    if (error || !data) { alert('Erro ao salvar visibilidade. Tente novamente.'); return }
-    setFichario(prev => ({ ...prev, is_public: data.is_public }))
+  const visibility = useFicharioVisibility({
+    ficharioId: fichario?.id,
+    isPublic: !!fichario?.is_public,
+    onSaved: isPublic => setFichario(prev => ({ ...prev, is_public: isPublic })),
+  })
+
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deletingFichario, setDeletingFichario] = useState(false)
+  const [deleteFicharioError, setDeleteFicharioError] = useState('')
+
+  async function handleDeleteFichario() {
+    setDeletingFichario(true)
+    setDeleteFicharioError('')
+    const err = await deleteFichario(id)
+    setDeletingFichario(false)
+    if (err) { setDeleteFicharioError(`Não foi possível excluir. ${err}`); return }
+    navigate(`/ficharios?mode=${mode}`, { replace: true })
   }
 
   function handleCopyLink() {
@@ -478,12 +524,19 @@ export default function FicharioDetailPage() {
     setEditingName(true)
   }
 
+  // Aviso temporário na tela para ações que não foram salvas
+  function flash(msg) {
+    setDeleteMsg(msg)
+    setTimeout(() => setDeleteMsg(''), 4000)
+  }
+
   async function commitRename() {
     const trimmed = nameInput.trim()
     setEditingName(false)
     if (!trimmed || trimmed === fichario.name) return
-    await supabase.from('ficharios').update({ name: trimmed }).eq('id', id)
-    setFichario(prev => ({ ...prev, name: trimmed }))
+    const { data, error } = await supabase.from('ficharios').update({ name: trimmed }).eq('id', id).select('name')
+    if (error || !data?.length) { flash(`Não foi possível renomear. ${error?.message ?? ''}`); return }
+    setFichario(prev => ({ ...prev, name: data[0].name }))
   }
 
   function handleRenameKeyDown(e) {
@@ -491,83 +544,80 @@ export default function FicharioDetailPage() {
     if (e.key === 'Escape') setEditingName(false)
   }
 
-  async function handleChangeFormat(newCols, newRows) {
-    const c = Math.max(1, Math.min(10, newCols))
-    const r = Math.max(1, Math.min(20, newRows))
-    if (folhas.length > 0) {
-      if (!window.confirm(`Alterar o formato vai remover todas as ${folhas.length} folha(s) existentes. Continuar?`)) return
-      await supabase.from('folhas').delete().eq('fichario_id', id)
-      setFolhas([])
-      setCurrentPage(1)
-    }
-    await supabase.from('ficharios').update({ cols: c, rows: r }).eq('id', id)
-    setFichario(prev => ({ ...prev, cols: c, rows: r }))
-    setSelected([])
-    setMergeMode(false)
-  }
-
   async function handleAddFolha() {
     setAddingFolha(true)
-    const { data } = await supabase
+    // Depois de excluir folhas, folhas.length pode repetir uma posição existente
+    const position = folhas.reduce((max, f) => Math.max(max, f.position), -1) + 1
+    const { data, error } = await supabase
       .from('folhas')
-      .insert({ fichario_id: id, position: folhas.length, slots: makeSlots(cols, rows) })
+      .insert({ fichario_id: id, position, slots: makeSlots(cols, rows) })
       .select('id, position, slots')
       .single()
-    if (data) {
-      setFolhas(prev => {
-        const next = [...prev, data]
-        setCurrentPage(next.length)
-        return next
-      })
-    }
     setAddingFolha(false)
+    if (error || !data) { flash(`Não foi possível adicionar a folha. ${error?.message ?? ''}`); return }
+    setFolhas(prev => {
+      const next = [...prev, data]
+      setCurrentPage(Math.ceil(next.length / perView))
+      return next
+    })
   }
 
-  const updateSlots = useCallback(async (folhaId, newSlots) => {
-    setFolhas(prev => prev.map(f => f.id === folhaId ? { ...f, slots: newSlots } : f))
-    await supabase.from('folhas').update({ slots: newSlots }).eq('id', folhaId)
-  }, [])
+  // Grava otimista e, se o banco recusar, volta a folha ao estado anterior. Devolve a mensagem de erro ou null.
+  async function updateSlots(folha, newSlots) {
+    setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: newSlots } : f))
+    const { data, error } = await supabase.from('folhas').update({ slots: newSlots }).eq('id', folha.id).select('id')
+    if (!error && data?.length) return null
+    setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: folha.slots } : f))
+    const msg = error?.message ?? 'O banco não confirmou a alteração.'
+    flash(`Não foi possível salvar a folha. ${msg}`)
+    return msg
+  }
 
-  function handleSlotClick(idx) {
-    if (!folha) return
-    const slot = slots[idx]
-    if (slot === null) return
+  function handleSlotClick(fi, idx) {
+    const slot = folhas[fi]?.slots[idx]
+    if (!slot) return
 
     if (mergeMode && isOwner) {
+      // A mesclagem vale para uma folha por vez: clicar na outra recomeça a seleção
+      if (selFolhaIdx !== fi) { setSelFolhaIdx(fi); setSelected([idx]); return }
       setSelected(prev => prev.includes(idx) ? prev.filter(i => i !== idx) : [...prev, idx])
       return
     }
 
     if (unmergeMode && isOwner) {
       const isMerged = slot.colspan > 1 || slot.rowspan > 1
-      if (isMerged) handleUnmerge(idx)
+      if (isMerged) handleUnmerge(fi, idx)
       return
     }
 
-    setOpenSlotIdx(idx)
+    setOpenSlot({ fi, idx })
   }
 
-  async function handleSaveSlot(idx, updatedSlot) {
+  async function handleSaveSlot(fi, idx, updatedSlot) {
+    const folha = folhas[fi]
     if (!folha) return
-    const newSlots = slots.map((s, i) => i === idx ? { ...(s ?? makeSlot()), ...updatedSlot } : s)
-    await updateSlots(folha.id, newSlots)
+    const newSlots = folha.slots.map((s, i) => i === idx ? { ...(s ?? makeSlot()), ...updatedSlot } : s)
+    return updateSlots(folha, newSlots)
   }
 
-  async function handleClearSlot(idx) {
-    if (!folha) return
+  async function handleClearSlot(fi, idx) {
+    const folha = folhas[fi]
+    if (!folha) return null
+    const slots = folha.slots
     const slot = slots[idx]
-    if (!slot) return
-    // Remove image from storage if any
-    if (slot.image_url) {
-      const match = slot.image_url.match(/\/slot-images\/(.+)$/)
-      if (match) await supabase.storage.from('slot-images').remove([match[1]])
-    }
+    if (!slot) return null
     const newSlots = slots.map((s, i) => i === idx ? { ...s, occupied: false, image_url: null, collection: null, language: null, rarity: null, notes: null } : s)
-    await updateSlots(folha.id, newSlots)
+    const err = await updateSlots(folha, newSlots)
+    // A imagem só sai do Storage depois que o espaço foi limpo no banco
+    const path = slotImagePath(slot.image_url)
+    if (!err && path) await supabase.storage.from('slot-images').remove([path])
+    return err
   }
 
-  function handleUnmerge(masterIdx) {
+  function handleUnmerge(fi, masterIdx) {
+    const folha = folhas[fi]
     if (!folha) return
+    const slots = folha.slots
     const master = slots[masterIdx]
     if (!master) return
     const [masterR, masterC] = toRC(masterIdx, cols)
@@ -578,11 +628,13 @@ export default function FicharioDetailPage() {
         return makeSlot()
       return s
     })
-    updateSlots(folha.id, newSlots)
+    updateSlots(folha, newSlots)
   }
 
   function handleConfirmMerge() {
+    const folha = folhas[selFolhaIdx]
     if (!folha || !rectValid) return
+    const slots = folha.slots
     const result = validateRect(selected, cols)
     if (!result.valid) return
     const { minR, minC, maxR, maxC } = result
@@ -595,8 +647,9 @@ export default function FicharioDetailPage() {
       if (r === minR && c === minC) return { ...makeSlot(), colspan, rowspan }
       return null
     })
-    updateSlots(folha.id, newSlots)
+    updateSlots(folha, newSlots)
     setSelected([])
+    setSelFolhaIdx(null)
     setMergeMode(false)
     setUnmergeMode(false)
   }
@@ -605,23 +658,32 @@ export default function FicharioDetailPage() {
     return s.every(slot => slot === null || (!slot.occupied && !slot.image_url && !slot.collection && !slot.language && !slot.rarity && !slot.notes))
   }
 
-  async function handleDeleteFolha() {
+  async function handleDeleteFolha(fi) {
+    const folha = folhas[fi]
     if (!folha) return
-    if (!isFolhaEmpty(slots)) {
+    if (!isFolhaEmpty(folha.slots)) {
       setDeleteMsg('Esta folha tem conteúdo e não pode ser excluída.')
       setTimeout(() => setDeleteMsg(''), 3000)
       return
     }
     setDeletingFolha(true)
-    await supabase.from('folhas').delete().eq('id', folha.id)
+    const { data, error } = await supabase.from('folhas').delete().eq('id', folha.id).select('id')
+    setDeletingFolha(false)
+    if (error || !data?.length) { flash(`Não foi possível excluir a folha. ${error?.message ?? ''}`); return }
     const next = folhas.filter(f => f.id !== folha.id)
     setFolhas(next)
-    setCurrentPage(p => Math.min(p, next.length || 1))
-    setDeletingFolha(false)
+    setCurrentPage(p => Math.min(p, Math.ceil(next.length / perView) || 1))
   }
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center text-gray-400 text-sm bg-por-do-sol dark:text-gray-500">Carregando…</div>
+  )
+  if (loadError) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-por-do-sol p-4 text-center">
+      <p className="text-gray-600 dark:text-gray-300">Não foi possível carregar o fichário. Verifique sua conexão.</p>
+      <p className="text-xs text-gray-400 dark:text-gray-500">{loadError}</p>
+      <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-violet-600 text-white font-semibold dark:bg-violet-500">Tentar de novo</button>
+    </div>
   )
   if (notFound) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-por-do-sol">
@@ -630,11 +692,12 @@ export default function FicharioDetailPage() {
     </div>
   )
 
-  const openSlot = openSlotIdx !== null ? slots[openSlotIdx] : null
+  const openFolha = openSlot ? folhas[openSlot.fi] : null
+  const openSlotData = openFolha ? openFolha.slots[openSlot.idx] : null
 
   // ── Reusable sub-elements ─────────────────────────────────────────────────
 
-  const mergeControls = isOwner && folha && (
+  const mergeControls = isOwner && folhas.length > 0 && (
     <div className="flex items-center gap-2 flex-wrap ml-auto">
       {!mergeMode && !unmergeMode && (
         <>
@@ -655,7 +718,7 @@ export default function FicharioDetailPage() {
             className="text-xs px-3 py-1 rounded-lg bg-violet-600 text-white disabled:opacity-40 hover:bg-violet-700 transition-colors dark:bg-violet-500 dark:hover:bg-violet-600">
             Confirmar
           </button>
-          <button onClick={() => { setSelected([]); setMergeMode(false) }}
+          <button onClick={() => { setSelected([]); setSelFolhaIdx(null); setMergeMode(false) }}
             className="text-xs px-3 py-1 rounded-lg bg-white hover:bg-gray-100 border border-gray-300 text-gray-600 transition-colors dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/20 dark:text-gray-300">
             Cancelar
           </button>
@@ -674,54 +737,72 @@ export default function FicharioDetailPage() {
     </div>
   )
 
-  const slotGrid = (
-    <div
-      ref={isPC ? undefined : undefined}
-      className={isPC ? 'grid gap-2' : 'grid'}
-      style={isPC
-        ? { gridTemplateColumns: `repeat(${cols}, 4cm)`, gridTemplateRows: `repeat(${rows}, 5.59cm)` }
-        : { gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: fluidCardHeight > 0 ? `repeat(${rows}, ${fluidCardHeight}px)` : undefined, gap: `${GAP}px` }
-      }
-    >
-      {slots.map((slot, idx) => {
-        if (slot === null) return null
-        const isMerged = slot.colspan > 1 || slot.rowspan > 1
-        const isSelected = selected.includes(idx)
-        const hasImage = !!slot.image_url
-        const isOccupied = slot.occupied
+  const gridStyle = { gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridTemplateRows: `repeat(${rows}, ${cardH}px)`, gap: `${GAP}px` }
 
-        return (
-          <button
-            key={idx}
-            onClick={() => handleSlotClick(idx)}
-            style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}` }}
-            className={[
-              'rounded-xl border-2 transition-all relative overflow-hidden',
-              hasImage ? 'border-gray-300 bg-gray-100 dark:border-white/20 dark:bg-white/10'
-                : isOccupied ? 'bg-violet-400 border-violet-500 shadow-sm dark:bg-violet-500/55'
-                : isMerged ? 'bg-gray-50 border-dashed border-gray-300 dark:bg-white/5 dark:border-white/20'
-                : 'superficie-vidro border-gray-200 backdrop-blur-md dark:border-white/15',
-              isSelected ? 'ring-2 ring-violet-500 ring-offset-1 border-violet-400 dark:ring-offset-[#1C1B33]' : '',
-              unmergeMode && isOwner && isMerged ? 'ring-2 ring-orange-400 ring-offset-1 border-orange-300 cursor-pointer hover:ring-orange-500 dark:ring-offset-[#1C1B33]' : '',
-              mergeMode && isOwner ? 'cursor-pointer hover:ring-2 hover:ring-violet-300 hover:ring-offset-1' : '',
-              !mergeMode && !unmergeMode ? 'cursor-pointer' : '',
-            ].filter(Boolean).join(' ')}
-          >
-            {hasImage ? (
-              <img src={slot.image_url} alt="" className="absolute inset-0 w-full h-full object-contain" />
-            ) : (
-              <span className={`absolute inset-[10%] rounded-lg border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-gray-100 dark:border-white/10'}`} />
-            )}
-            {isSelected && (
-              <span className="absolute inset-0 bg-violet-500/20 flex items-center justify-center">
-                <span className="w-6 h-6 bg-violet-600 rounded-full text-white text-xs flex items-center justify-center font-bold dark:bg-violet-500">✓</span>
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </div>
-  )
+  function renderFolha(fi, side) {
+    const folha = folhas[fi]
+    // Lado direito sem folha (quantidade ímpar): página em branco, só para fechar o visual
+    if (!folha) return (
+      <BinderPage side={side} label="sem folha">
+        <div className="grid opacity-40" style={gridStyle}>
+          {Array.from({ length: cols * rows }).map((_, i) => <EmptyPocket key={i} />)}
+        </div>
+      </BinderPage>
+    )
+    const actions = isOwner && (
+      <button onClick={() => handleDeleteFolha(fi)} disabled={deletingFolha} title="Excluir folha"
+        className="px-1.5 rounded text-white/60 hover:text-red-300 hover:bg-white/10 transition-colors disabled:opacity-40">
+        Excluir
+      </button>
+    )
+    return (
+      <BinderPage side={side} label={`Folha ${fi + 1}`} actions={actions}>
+        <div className="grid" style={gridStyle}>
+          {folha.slots.map((slot, idx) => {
+            if (slot === null) return null
+            const isMerged = slot.colspan > 1 || slot.rowspan > 1
+            const isSelected = selFolhaIdx === fi && selected.includes(idx)
+            const hasImage = !!slot.image_url
+            const isOccupied = slot.occupied
+
+            return (
+              <button
+                key={idx}
+                onClick={() => handleSlotClick(fi, idx)}
+                style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}` }}
+                className={[
+                  'rounded-lg border-2 transition-all relative overflow-hidden',
+                  hasImage ? 'bolso-fichario border-transparent'
+                    : isOccupied ? 'bg-violet-400 border-violet-500 shadow-sm dark:bg-violet-500/55'
+                    : isMerged ? 'bolso-fichario border-dashed border-gray-300 dark:border-white/20'
+                    : 'bolso-fichario border-transparent',
+                  isSelected ? 'ring-2 ring-violet-500 ring-offset-1 border-violet-400 dark:ring-offset-[#1C1B33]' : '',
+                  unmergeMode && isOwner && isMerged ? 'ring-2 ring-orange-400 ring-offset-1 border-orange-300 cursor-pointer hover:ring-orange-500 dark:ring-offset-[#1C1B33]' : '',
+                  mergeMode && isOwner ? 'cursor-pointer hover:ring-2 hover:ring-violet-300 hover:ring-offset-1' : '',
+                  !mergeMode && !unmergeMode ? 'cursor-pointer' : '',
+                ].filter(Boolean).join(' ')}
+              >
+                {hasImage ? (
+                  <img src={slot.image_url} alt="" className="absolute inset-0 w-full h-full object-contain" />
+                ) : (
+                  <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-black/5 dark:border-white/5'}`} />
+                )}
+                {isSelected && (
+                  <span className="absolute inset-0 bg-violet-500/20 flex items-center justify-center">
+                    <span className="w-6 h-6 bg-violet-600 rounded-full text-white text-xs flex items-center justify-center font-bold dark:bg-violet-500">✓</span>
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </BinderPage>
+    )
+  }
+
+  const binderView = isPC
+    ? <Binder left={renderFolha(firstFi, 'left')} right={renderFolha(firstFi + 1, 'right')} />
+    : <Binder left={renderFolha(firstFi, 'single')} />
 
   const pagination = totalPages > 0 && (
     <div className="shrink-0 flex flex-col gap-1">
@@ -731,7 +812,7 @@ export default function FicharioDetailPage() {
           ◀ Anterior
         </button>
         <form onSubmit={e => { e.preventDefault(); const v = parseInt(e.target.elements.p.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }} className="flex items-center gap-2">
-          <span className="text-sm text-gray-500 dark:text-gray-400">Folha</span>
+          <span className="text-sm text-gray-500 dark:text-gray-400">{isPC ? 'Páginas' : 'Folha'}</span>
           <input name="p" type="number" min="1" max={totalPages} value={page} key={page}
             onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(v) }}
             onBlur={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }}
@@ -743,16 +824,7 @@ export default function FicharioDetailPage() {
           className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
           Próxima ▶
         </button>
-        {isOwner && (
-          <button onClick={handleDeleteFolha} disabled={deletingFolha}
-            className="ml-2 px-3 py-1.5 text-sm border border-red-200 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 dark:border-red-400/40 dark:hover:text-red-400 dark:hover:bg-red-500/10">
-            Excluir folha
-          </button>
-        )}
       </div>
-      {deleteMsg && (
-        <p className="text-xs text-center text-red-500 dark:text-red-400">{deleteMsg}</p>
-      )}
     </div>
   )
 
@@ -788,7 +860,10 @@ export default function FicharioDetailPage() {
             </h1>
           )}
           {isOwner
-            ? <button onClick={handleTogglePublic} className="ml-auto text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">{fichario.is_public ? '🌐 Público' : '🔒 Privado'}</button>
+            ? <>
+                <button onClick={visibility.request} className="ml-auto text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">{fichario.is_public ? '🌐 Público' : '🔒 Privado'}</button>
+                <button onClick={() => { setDeleteFicharioError(''); setConfirmDelete(true) }} className="text-xs px-3 py-1 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors dark:border-red-400/40 dark:text-red-400 dark:hover:bg-red-500/10">Excluir fichário</button>
+              </>
             : <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">Somente leitura</span>
           }
           {fichario.is_public && (
@@ -802,25 +877,8 @@ export default function FicharioDetailPage() {
 
       <div className="flex-1 overflow-hidden flex flex-col px-4 py-3 gap-3">
         <div className="shrink-0 superficie-vidro border border-white/70 rounded-xl px-4 py-2.5 flex items-center gap-4 flex-wrap dark:border-white/10 backdrop-blur-md">
-          <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato do fichário:</span>
-          {isOwner ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-gray-500 dark:text-gray-400">Colunas</span>
-              <input type="number" min="1" max="10" value={cols}
-                onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(v, rows) }}
-                onWheel={e => e.target.blur()}
-                className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
-              <span className="text-gray-400 font-medium dark:text-gray-500">×</span>
-              <span className="text-xs text-gray-500 dark:text-gray-400">Linhas</span>
-              <input type="number" min="1" max="20" value={rows}
-                onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(cols, v) }}
-                onWheel={e => e.target.blur()}
-                className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
-              <span className="text-xs text-gray-400 dark:text-gray-500">= {cols * rows} espaços por folha</span>
-            </div>
-          ) : (
-            <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} = {cols * rows} espaços</span>
-          )}
+          <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato de cada folha:</span>
+          <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} = {cols * rows} espaços · definido na criação</span>
           {mergeControls}
         </div>
 
@@ -829,8 +887,8 @@ export default function FicharioDetailPage() {
             <p className="text-gray-400 text-sm dark:text-gray-500">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 overflow-auto">
-            <div className="flex justify-center items-start py-2">{slotGrid}</div>
+          <div ref={areaRef} className="flex-1 min-h-0 overflow-auto">
+            <div className="flex justify-center-safe items-start">{binderView}</div>
           </div>
         )}
 
@@ -838,17 +896,33 @@ export default function FicharioDetailPage() {
         {addBtn}
       </div>
 
-      {openSlot && (
+      {deleteMsg && (
+        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-sm px-4 py-2 rounded-xl bg-red-600 text-white text-sm shadow-lg dark:bg-red-500">{deleteMsg}</div>
+      )}
+      <ConfirmDialog {...visibility.dialogProps} />
+      <ConfirmDialog
+        open={confirmDelete}
+        danger
+        title="Excluir este fichário?"
+        message={`"${fichario.name}" e todas as ${folhas.length} folha(s), com as imagens enviadas, serão apagados. Isso não pode ser desfeito.`}
+        confirmLabel="Excluir fichário"
+        busy={deletingFichario}
+        busyLabel="Excluindo…"
+        error={deleteFicharioError}
+        onConfirm={handleDeleteFichario}
+        onCancel={() => setConfirmDelete(false)}
+      />
+      {openSlotData && (
         <SlotModal
-          slot={openSlot}
-          slotIdx={openSlotIdx}
-          folha={folha}
+          slot={openSlotData}
+          slotIdx={openSlot.idx}
+          folha={openFolha}
           ficharioId={id}
           isOwner={isOwner}
-          onClose={() => setOpenSlotIdx(null)}
-          onSave={handleSaveSlot}
-          onUnmerge={handleUnmerge}
-          onClear={handleClearSlot}
+          onClose={() => setOpenSlot(null)}
+          onSave={(idx, data) => handleSaveSlot(openSlot.fi, idx, data)}
+          onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}
+          onClear={idx => handleClearSlot(openSlot.fi, idx)}
         />
       )}
     </div>
@@ -879,7 +953,10 @@ export default function FicharioDetailPage() {
             </h1>
           )}
           {isOwner
-            ? <button onClick={handleTogglePublic} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300">{fichario.is_public ? '🌐' : '🔒'}</button>
+            ? <>
+                <button onClick={visibility.request} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300">{fichario.is_public ? '🌐' : '🔒'}</button>
+                <button onClick={() => { setDeleteFicharioError(''); setConfirmDelete(true) }} title="Excluir fichário" aria-label="Excluir fichário" className="shrink-0 text-xs px-2 py-1 rounded-lg border border-red-200 text-red-500 dark:border-red-400/40 dark:text-red-400">🗑️</button>
+              </>
             : <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">Leitura</span>
           }
           {fichario.is_public && (
@@ -891,32 +968,17 @@ export default function FicharioDetailPage() {
         </div>
         <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>
-          {isOwner ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <input type="number" min="1" max="10" value={cols}
-                onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(v, rows) }}
-                onWheel={e => e.target.blur()}
-                className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
-              <span className="text-gray-400 dark:text-gray-500">×</span>
-              <input type="number" min="1" max="20" value={rows}
-                onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) handleChangeFormat(cols, v) }}
-                onWheel={e => e.target.blur()}
-                className="w-12 border border-gray-200 rounded-lg px-1 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
-              <span className="text-xs text-gray-400 dark:text-gray-500">= {cols * rows} espaços</span>
-            </div>
-          ) : (
-            <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows}</span>
-          )}
+          <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} (fixo)</span>
           {mergeControls}
         </div>
       </header>
 
-      <div ref={mobileWrapRef} className="flex-1 p-2">
+      <div ref={areaRef} className="flex-1 p-2">
         {totalPages === 0 ? (
           <div className="flex items-center justify-center py-20">
             <p className="text-gray-400 text-sm dark:text-gray-500">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
           </div>
-        ) : slotGrid}
+        ) : <div className="flex justify-center-safe">{binderView}</div>}
       </div>
 
       <div className="shrink-0 px-4 pb-4 flex flex-col gap-3">
@@ -924,17 +986,33 @@ export default function FicharioDetailPage() {
         {addBtn}
       </div>
 
-      {openSlot && (
+      {deleteMsg && (
+        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-sm px-4 py-2 rounded-xl bg-red-600 text-white text-sm shadow-lg dark:bg-red-500">{deleteMsg}</div>
+      )}
+      <ConfirmDialog {...visibility.dialogProps} />
+      <ConfirmDialog
+        open={confirmDelete}
+        danger
+        title="Excluir este fichário?"
+        message={`"${fichario.name}" e todas as ${folhas.length} folha(s), com as imagens enviadas, serão apagados. Isso não pode ser desfeito.`}
+        confirmLabel="Excluir fichário"
+        busy={deletingFichario}
+        busyLabel="Excluindo…"
+        error={deleteFicharioError}
+        onConfirm={handleDeleteFichario}
+        onCancel={() => setConfirmDelete(false)}
+      />
+      {openSlotData && (
         <SlotModal
-          slot={openSlot}
-          slotIdx={openSlotIdx}
-          folha={folha}
+          slot={openSlotData}
+          slotIdx={openSlot.idx}
+          folha={openFolha}
           ficharioId={id}
           isOwner={isOwner}
-          onClose={() => setOpenSlotIdx(null)}
-          onSave={handleSaveSlot}
-          onUnmerge={handleUnmerge}
-          onClear={handleClearSlot}
+          onClose={() => setOpenSlot(null)}
+          onSave={(idx, data) => handleSaveSlot(openSlot.fi, idx, data)}
+          onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}
+          onClear={idx => handleClearSlot(openSlot.fi, idx)}
         />
       )}
     </div>

@@ -28,30 +28,33 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
   const [imageUrl, setImageUrl] = useState(card?.image_url ?? initial?.image_url ?? '')
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const fileRef = useRef(null)
 
   const handleFileChange = async (e) => {
     const file = e.target.files[0]
     if (!file) return
     setUploading(true)
-    const ext = file.name.split('.').pop()
-    const userId = session?.user?.id
-    const path = `${userId}/${pokemon.id}/${Date.now()}.${ext}`
-    const { error } = await supabase.storage
-      .from('card-images')
-      .upload(path, file, { upsert: true })
-    if (error) {
-      alert(`Erro no upload: ${error.message}`)
-    } else {
-      setImageUrl(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/card-images/${path}`)
+    setSaveError('')
+    try {
+      const ext = file.name.split('.').pop()
+      const userId = session?.user?.id
+      const path = `${userId}/${pokemon.id}/${Date.now()}.${ext}`
+      const { error } = await supabase.storage
+        .from('card-images')
+        .upload(path, file, { upsert: true })
+      if (error) setSaveError(`Erro no upload: ${error.message}`)
+      else setImageUrl(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/card-images/${path}`)
+    } finally {
+      setUploading(false)
     }
-    setUploading(false)
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setSaving(true)
-    await onSave(
+    setSaveError('')
+    const err = await onSave(
       {
         collection: collection || null,
         language: language || null,
@@ -62,6 +65,7 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
       card?.id
     )
     setSaving(false)
+    if (err) setSaveError(`Não foi possível salvar. ${err}`)
   }
 
   return (
@@ -146,6 +150,8 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 resize-none bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40"
             />
           </div>
+
+          {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
 
           {/* Actions */}
           <div className="flex gap-3 pt-2">

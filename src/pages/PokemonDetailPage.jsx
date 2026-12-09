@@ -5,6 +5,7 @@ import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
 import CardList from '../components/CardList'
 import CardForm from '../components/CardForm'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 export default function PokemonDetailPage() {
   const { id } = useParams()
@@ -28,55 +29,83 @@ export default function PokemonDetailPage() {
     navigate(location.pathname, { replace: true, state: null })
   }, [location.state])
 
+  const [errorMsg, setErrorMsg] = useState('')
+  const [pendingDelete, setPendingDelete] = useState(null) // carta aguardando confirmação de exclusão
+  const [deleting, setDeleting] = useState(false)
+
+  function flash(msg) {
+    setErrorMsg(msg)
+    setTimeout(() => setErrorMsg(''), 5000)
+  }
+
   const loadCards = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('cards')
       .select('*')
       .eq('pokemon_id', pokemonId)
       .order('created_at', { ascending: true })
-    setCards(data ?? [])
+    if (error) flash(`Não foi possível carregar as cartas. ${error.message}`)
+    else setCards(data ?? [])
     setLoading(false)
   }
 
   useEffect(() => { loadCards() }, [pokemonId])
 
+  // Devolve a mensagem de erro (o formulário continua aberto) ou null quando salvou
   const handleSave = async (formData, cardId) => {
-    if (cardId) {
-      await supabase.from('cards').update(formData).eq('id', cardId)
-    } else {
-      const isFirst = cards.length === 0
-      await supabase.from('cards').insert({
-        ...formData,
-        pokemon_id: pokemonId,
-        is_featured: isFirst,
-      })
-    }
+    const { data, error } = cardId
+      ? await supabase.from('cards').update(formData).eq('id', cardId).select('id')
+      : await supabase.from('cards').insert({
+          ...formData,
+          pokemon_id: pokemonId,
+          is_featured: cards.length === 0,
+        }).select('id')
+    if (error || !data?.length) return error?.message ?? 'O banco não confirmou a gravação.'
     setShowForm(false)
     setEditingCard(null)
     setPrefill(null)
     loadCards()
+    return null
   }
 
   const handleSetFeatured = async (cardId) => {
-    await supabase.from('cards').update({ is_featured: false }).eq('pokemon_id', pokemonId)
-    await supabase.from('cards').update({ is_featured: true }).eq('id', cardId)
+    const previous = cards.find(c => c.is_featured)
+    const { error: clearErr } = await supabase.from('cards').update({ is_featured: false }).eq('pokemon_id', pokemonId)
+    if (clearErr) { flash(`Não foi possível trocar o destaque. ${clearErr.message}`); return }
+    const { data, error } = await supabase.from('cards').update({ is_featured: true }).eq('id', cardId).select('id')
+    if (error || !data?.length) {
+      // Não deixa o Pokémon sem carta destaque (ele perderia a imagem na Pokédex)
+      if (previous) await supabase.from('cards').update({ is_featured: true }).eq('id', previous.id)
+      flash(`Não foi possível trocar o destaque. ${error?.message ?? ''}`)
+    }
     loadCards()
   }
 
-  const handleDelete = async (card) => {
-    if (!confirm(`Excluir esta carta de ${pokemon?.name}?`)) return
-    if (card.image_url) {
-      const match = card.image_url.match(/\/card-images\/(.+)$/)
-      if (match) await supabase.storage.from('card-images').remove([match[1]])
+  const handleDelete = async () => {
+    const card = pendingDelete
+    setDeleting(true)
+    // Apaga a linha primeiro: se falhar, a imagem continua válida
+    const { data, error } = await supabase.from('cards').delete().eq('id', card.id).select('id')
+    if (error || !data?.length) {
+      setDeleting(false)
+      flash(`Não foi possível excluir a carta. ${error?.message ?? ''}`)
+      return
     }
-    await supabase.from('cards').delete().eq('id', card.id)
+    const path = card.image_url?.match(/\/card-images\/([^?]+)/)?.[1]
+    if (path) {
+      const { error: storageErr } = await supabase.storage.from('card-images').remove([path])
+      if (storageErr) console.warn('Imagem da carta não removida do Storage:', storageErr.message)
+    }
     if (card.is_featured) {
       const remaining = cards.filter(c => c.id !== card.id)
       if (remaining.length > 0) {
         const latest = remaining[remaining.length - 1]
-        await supabase.from('cards').update({ is_featured: true }).eq('id', latest.id)
+        const { error: featErr } = await supabase.from('cards').update({ is_featured: true }).eq('id', latest.id)
+        if (featErr) flash(`Carta excluída, mas não foi possível escolher outra como destaque. ${featErr.message}`)
       }
     }
+    setDeleting(false)
+    setPendingDelete(null)
     loadCards()
   }
 
@@ -137,7 +166,7 @@ export default function PokemonDetailPage() {
             cards={cards}
             onSetFeatured={handleSetFeatured}
             onEdit={(card) => { setEditingCard(card); setShowForm(true) }}
-            onDelete={handleDelete}
+            onDelete={card => setPendingDelete(card)}
           />
         )}
       </div>
@@ -150,6 +179,21 @@ export default function PokemonDetailPage() {
           onSave={handleSave}
           onCancel={() => { setShowForm(false); setEditingCard(null); setPrefill(null) }}
         />
+      )}
+
+      <ConfirmDialog
+        open={!!pendingDelete}
+        danger
+        title={`Excluir esta carta de ${pokemon.name}?`}
+        message="A carta e a imagem enviada serão apagadas. Isso não pode ser desfeito."
+        confirmLabel="Excluir carta"
+        busy={deleting}
+        busyLabel="Excluindo…"
+        onConfirm={handleDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
+      {errorMsg && (
+        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-sm px-4 py-2 rounded-xl bg-red-600 text-white text-sm shadow-lg dark:bg-red-500">{errorMsg}</div>
       )}
     </div>
   )

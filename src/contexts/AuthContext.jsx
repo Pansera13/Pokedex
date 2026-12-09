@@ -37,20 +37,28 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null)
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session)
-      if (session?.user) {
-        const p = await loadProfile(session.user.id, session.user.user_metadata)
-        setProfile(p)
+    // Perfil é opcional: se falhar (rede, RLS), o app abre mesmo assim em vez de travar em tela vazia
+    async function safeLoadProfile(user) {
+      try {
+        return await loadProfile(user.id, user.user_metadata)
+      } catch (err) {
+        console.warn('Não foi possível carregar o perfil:', err)
+        return null
       }
-      setLoading(false)
-    })
+    }
+
+    supabase.auth.getSession()
+      .then(async ({ data: { session } }) => {
+        setSession(session)
+        if (session?.user) setProfile(await safeLoadProfile(session.user))
+      })
+      .catch(err => console.warn('Não foi possível recuperar a sessão:', err))
+      .finally(() => setLoading(false))
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       setSession(session)
       if (event === 'SIGNED_IN' && session?.user) {
-        const p = await loadProfile(session.user.id, session.user.user_metadata)
-        setProfile(p)
+        setProfile(await safeLoadProfile(session.user))
       }
       if (event === 'SIGNED_OUT') {
         setProfile(null)
