@@ -1,10 +1,13 @@
 import { useNavigate } from 'react-router-dom'
 import { PLACEHOLDER_URL } from '../lib/supabase'
+import { cardThumb } from '../lib/images'
 
-export default function PokemonCard({ pokemon, imageUrl, hasCard }) {
+// displayWidth: largura exibida (px), para escolher a versão leve da imagem
+// priority: cartas do topo da página pedem a imagem antes das demais
+export default function PokemonCard({ pokemon, imageUrl, hasCard, displayWidth, priority = false }) {
   const navigate = useNavigate()
 
-  const src = imageUrl || PLACEHOLDER_URL(pokemon.id)
+  const src = cardThumb(imageUrl, displayWidth) || PLACEHOLDER_URL(pokemon.id)
 
   return (
     <div
@@ -16,11 +19,15 @@ export default function PokemonCard({ pokemon, imageUrl, hasCard }) {
           ✓
         </span>
       )}
+      {/* Sem loading="lazy": as cartas da página já estão na tela, e o lazy só atrasava o pedido.
+          key por Pokémon evita mostrar por um instante a imagem da carta anterior ao virar a página. */}
       <img
+        key={pokemon.id}
         src={src}
         alt={pokemon.name}
         className="w-full h-full object-contain object-center"
-        loading="lazy"
+        decoding="async"
+        fetchPriority={priority ? 'high' : 'auto'}
         onError={e => { e.target.src = PLACEHOLDER_URL(pokemon.id) }}
       />
     </div>

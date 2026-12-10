@@ -5,6 +5,7 @@ import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
 import CardList from '../components/CardList'
 import CardForm from '../components/CardForm'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { getCardPrices, getRates, unitValue } from '../lib/prices'
 
 export default function PokemonDetailPage() {
   const { id } = useParams()
@@ -29,6 +30,19 @@ export default function PokemonDetailPage() {
   }, [location.state])
 
   const [errorMsg, setErrorMsg] = useState('')
+  const [values, setValues] = useState({}) // { [card.id]: valor em R$ }
+
+  // Valor de cada carta: o manual tem prioridade; senão o preço de mercado da TCGdex em R$
+  const valueKey = cards.map(c => `${c.id}:${c.tcgdex_id}:${c.manual_value_brl}`).join('|')
+  useEffect(() => {
+    if (!cards.length) { setValues({}); return }
+    let cancelled = false
+    Promise.all([getCardPrices(cards.map(c => c.tcgdex_id)), getRates()]).then(([map, rates]) => {
+      if (!cancelled) setValues(Object.fromEntries(cards.map(c => [c.id, unitValue(c, map, rates)])))
+    }).catch(() => { if (!cancelled) setValues({}) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula quando ids/valores mudam
+  }, [valueKey])
   const [pendingDelete, setPendingDelete] = useState(null) // carta aguardando confirmação de exclusão
   const [deleting, setDeleting] = useState(false)
 
@@ -165,6 +179,7 @@ export default function PokemonDetailPage() {
             onSetFeatured={handleSetFeatured}
             onEdit={(card) => { setEditingCard(card); setShowForm(true) }}
             onDelete={card => setPendingDelete(card)}
+            values={values}
           />
         )}
       </div>

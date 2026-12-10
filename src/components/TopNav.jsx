@@ -46,6 +46,7 @@ export default function TopNav() {
     { label: 'Pokédex', icon: '📖', to: mode === 'mobile' ? '/mobile' : '/pc', active: ['/pc', '/mobile', '/pokemon'].some(p => pathname.startsWith(p)) },
     { label: 'Fichários', icon: '📚', to: `/ficharios?mode=${mode}`, active: pathname.startsWith('/ficharios') },
     { label: 'Excesso', icon: '🔁', to: `/excesso?mode=${mode}`, active: pathname.startsWith('/excesso') },
+    { label: 'Decks', icon: '🃏', to: '/decks', active: pathname.startsWith('/decks') },
   ]
 
   async function handleSignOut() {
@@ -56,7 +57,10 @@ export default function TopNav() {
   return (
     <nav aria-label="Navegação principal" className="shrink-0 z-30 superficie-vidro shadow-sm backdrop-blur-md border-b border-white/60 dark:border-white/10">
       <div className="px-2 sm:px-4 py-2 flex items-center gap-1 sm:gap-2">
-        <NavLink to="/" className="hidden md:block text-base font-bold text-gray-900 mr-2 shrink-0 dark:text-gray-100">Pokédex TCG</NavLink>
+        <NavLink to="/" aria-label="Pokédex TCG — início" className="flex items-center gap-2 mr-1 md:mr-2 shrink-0 text-base font-bold text-gray-900 dark:text-gray-100">
+          <img src="/logo.webp" alt="" width="32" height="32" className="w-8 h-8 rounded-full shadow-sm" />
+          <span className="hidden md:inline">Pokédex TCG</span>
+        </NavLink>
         {items.map(item => (
           <NavLink key={item.label} to={item.to} aria-label={item.label} aria-current={item.active ? 'page' : undefined} className={linkClass(item.active)}>
             <span aria-hidden="true">{item.icon}</span>

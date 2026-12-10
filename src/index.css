@@ -84,3 +84,29 @@
     background: rgb(15 18 32 / 0.6);
   }
 }
+
+/* Deckbox de couro: faces da caixa 3D (components/Deckbox.jsx). Debrum vermelho e costura tracejada. */
+@utility couro-deckbox {
+  background:
+    radial-gradient(120% 90% at 30% 20%, rgb(255 255 255 / 0.10), rgb(255 255 255 / 0) 60%),
+    linear-gradient(150deg, #26262b, #0c0c0f);
+  border: 2px solid #c8161d;
+  outline: 1.5px dashed rgb(255 70 70 / 0.55);
+  outline-offset: -7px;
+}
+
+/* Pokébola em relevo da aba da tampa. */
+@utility pokebola-deckbox {
+  border-radius: 9999px;
+  background: linear-gradient(to bottom, #e0262d 0 46%, #111 46% 54%, #f2f2f2 54%);
+  box-shadow: 0 0 0 3px #111, 0 2px 6px rgb(0 0 0 / 0.6), inset 0 -3px 5px rgb(0 0 0 / 0.25);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 33%;
+    border-radius: 9999px;
+    background: #f2f2f2;
+    box-shadow: 0 0 0 3px #111, inset 0 -1px 2px rgb(0 0 0 / 0.3);
+  }
+}

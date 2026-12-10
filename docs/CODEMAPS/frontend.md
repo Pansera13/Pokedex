@@ -32,7 +32,10 @@ src/pages/FicharioDetailPage.jsx (~950 linhas) folhas lado a lado, mesclar/desme
 src/pages/GalleryPage.jsx (~410) Pokédex PC, filtros na URL, folhas extras
 src/pages/MobileGalleryPage.jsx (~420) Pokédex celular, folhas extras, botão de câmera
 src/components/Binder.jsx visual de fichário: Binder, BinderPage, EmptyPocket, binderChromeW/H
-src/components/CameraScanner.jsx (~410) câmera + tesseract.js → TCGdex
+src/components/CameraScanner.jsx (~340) câmera + tesseract.js → TCGdex (helpers de OCR vêm de lib/cardOcr.js)
+src/components/CollectionValue.jsx valor total da coleção + top 10 (ProfilePage)
+src/lib/cardOcr.js recognizeCard(file): OCR da foto enviada → candidatos TCGdex (CardForm e SlotModal preenchem os campos)
+src/lib/prices.js getRates, getCardPrices (cache card_prices 24 h), unitValue, totalValue, formatBRL
 src/components/CardSearch.jsx busca rápida por nome/número
 src/lib/tcgdex.js parseCardNumber, findCardsByNumber, findCardsByName, fetchCardVariants, getCardDetails
 

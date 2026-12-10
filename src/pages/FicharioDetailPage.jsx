@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import CameraScanner from '../components/CameraScanner'
+import CardZoomViewer from '../components/CardZoomViewer'
+import { recognizeCard } from '../lib/cardOcr'
+import { getCardPrices, getRates, marketBrl, formatBRL, totalValue } from '../lib/prices'
 import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentBox } from '../components/Binder'
 import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -71,10 +74,51 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
   const [notes, setNotes] = useState(slot.notes ?? '')
   const [quantity, setQuantity] = useState(String(slot.quantity ?? 1))
   const [pokemonName, setPokemonName] = useState(pokemonById.get(slot.pokemon_id) ?? '')
+  const [tcgdexId, setTcgdexId] = useState(slot.tcgdex_id ?? null)
+  const [manualValue, setManualValue] = useState(slot.manual_value_brl != null ? String(slot.manual_value_brl) : '')
+  const [reading, setReading] = useState('') // '' | 'lendo' | 'ok' | 'falhou'
+  const [marketPrice, setMarketPrice] = useState(null)
+
+  useEffect(() => {
+    if (!tcgdexId) { setMarketPrice(null); return }
+    let cancelled = false
+    Promise.all([getCardPrices([tcgdexId]), getRates()]).then(([map, rates]) => {
+      if (!cancelled) setMarketPrice(marketBrl(map.get(tcgdexId), rates))
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [tcgdexId])
+
+  // Foto enviada: tenta reconhecer a carta e preencher os campos
+  // Cada leitura ganha um número: se outra foto for enviada (ou o formulário fechar), a resposta antiga é ignorada
+  const readSeq = useRef(0)
+  useEffect(() => () => { readSeq.current++ }, [])
+  async function readCard(file) {
+    const seq = ++readSeq.current
+    setReading('lendo')
+    setTcgdexId(null) // foto nova: o id da carta anterior não vale mais
+    try {
+      const { candidates } = await recognizeCard(file)
+      if (seq !== readSeq.current) return
+      const found = candidates[0]
+      if (!found) { setReading('falhou'); return }
+      const d = await getCardDetails(found)
+      if (seq !== readSeq.current) return
+      if (d.collection) setCollection(d.collection)
+      if (d.language) setLanguage(d.language)
+      if (d.rarity) setRarity(d.rarity)
+      if (d.notes) setNotes(n => n || d.notes)
+      if (d.pokemonId && pokemonById.has(d.pokemonId)) setPokemonName(pokemonById.get(d.pokemonId))
+      setTcgdexId(d.tcgdexId ?? found.id)
+      setReading('ok')
+    } catch {
+      if (seq === readSeq.current) setReading('falhou')
+    }
+  }
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [removedPath, setRemovedPath] = useState(null) // imagem a apagar do Storage só depois de salvar
+  const [zoomOpen, setZoomOpen] = useState(false)
   const fileRef = useRef(null)
   const isMerged = slot.colspan > 1 || slot.rowspan > 1
 
@@ -117,6 +161,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
       if (details.rarity) setRarity(details.rarity)
       if (details.notes) setNotes(details.notes)
       if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId))
+      if (details.tcgdexId) setTcgdexId(details.tcgdexId)
       setShowTcg(false); setTcgText(''); setTcgResults([])
       setExpandedCard(null)
     } finally {
@@ -151,6 +196,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
         // O caminho é sempre o mesmo por espaço: o ?v= força o navegador a buscar a imagem nova
         setImageUrl(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/slot-images/${path}?v=${Date.now()}`)
         if (removedPath === path) setRemovedPath(null)
+        readCard(file) // não bloqueia: dá para preencher enquanto lê
       }
     } finally {
       setUploading(false)
@@ -161,7 +207,8 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     e.preventDefault()
     setSaving(true)
     setSaveError('')
-    const extra = {}
+    if (manualValue !== '' && !(Number(manualValue) >= 0 && Number(manualValue) <= 100000)) { setSaving(false); setSaveError('Informe um valor entre R$ 0 e R$ 100.000 (ex: 12,50).'); return }
+    const extra = { tcgdex_id: tcgdexId || null, manual_value_brl: manualValue === '' ? null : Math.round(Number(manualValue) * 100) / 100 }
     if (isExcess) {
       const qty = Number(quantity)
       if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QUANTITY) {
@@ -201,6 +248,9 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     const path = slotImagePath(imageUrl)
     if (path) setRemovedPath(path)
     setImageUrl('')
+    setTcgdexId(null)
+    readSeq.current++ // descarta leitura em andamento
+    setReading('')
   }
 
   return (
@@ -246,6 +296,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
                     if (details.rarity) setRarity(details.rarity)
                     if (details.notes) setNotes(details.notes)
                     if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId))
+                    if (details.tcgdexId) setTcgdexId(details.tcgdexId)
                     setShowCamera(false)
                   }}
                   onClose={() => setShowCamera(false)}
@@ -320,7 +371,10 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
             <label className="block text-sm font-medium text-gray-700 mb-2 dark:text-gray-300">Imagem da carta</label>
             {imageUrl ? (
               <div className="relative mb-3 w-32">
-                <img src={imageUrl} alt="Carta" className="w-32 rounded-xl shadow-sm object-contain" style={{ aspectRatio: '63/88' }} />
+                <button type="button" onClick={() => setZoomOpen(true)} title="Ver de perto" aria-label="Ver a carta de perto"
+                  className="block w-32 rounded-xl overflow-hidden cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-violet-400">
+                  <img src={imageUrl} alt="Carta" className="w-32 rounded-xl shadow-sm object-contain" style={{ aspectRatio: '63/88' }} />
+                </button>
                 {isOwner && (
                   <button type="button" onClick={handleRemoveImage} className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full text-xs hover:bg-red-600 flex items-center justify-center shadow">×</button>
                 )}
@@ -330,15 +384,27 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
                 <span className="text-gray-300 text-xs dark:text-gray-600">Sem foto</span>
               </div>
             )}
-            {isOwner && (
-              <>
-                <input ref={fileRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-                  className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10">
-                  {uploading ? 'Enviando…' : imageUrl ? 'Trocar imagem' : 'Selecionar imagem'}
+            <div className="flex flex-wrap gap-2">
+              {isOwner && (
+                <>
+                  <input ref={fileRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+                  <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
+                    className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10">
+                    {uploading ? 'Enviando…' : imageUrl ? 'Trocar imagem' : 'Selecionar imagem'}
+                  </button>
+                </>
+              )}
+              {imageUrl && (
+                <button type="button" onClick={() => setZoomOpen(true)}
+                  className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10">
+                  🔍 Ampliar
                 </button>
-              </>
-            )}
+              )}
+            </div>
+            {reading === 'lendo' && <p role="status" className="mt-2 text-xs text-gray-500 dark:text-gray-400">🔍 Lendo carta…</p>}
+            {reading === 'ok' && <p role="status" className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">✓ Carta reconhecida: campos preenchidos. Confira antes de salvar.</p>}
+            {reading === 'falhou' && <p role="status" className="mt-2 text-xs text-amber-600 dark:text-amber-400">Não reconhecemos a carta. Preencha os campos manualmente.</p>}
+            {zoomOpen && imageUrl && <CardZoomViewer src={imageUrl} onClose={() => setZoomOpen(false)} />}
           </div>
 
           {/* Collection */}
@@ -420,13 +486,26 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
             )}
           </div>
 
+          {/* Valor */}
+          <div>
+            <label htmlFor="slot-value" className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Valor (R$)</label>
+            {isOwner ? (
+              <input id="slot-value" type="number" min="0" max="100000" step="0.01" inputMode="decimal" value={manualValue} onChange={e => setManualValue(e.target.value)}
+                placeholder={marketPrice != null ? `Mercado: ${formatBRL(marketPrice)}` : 'Opcional'}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
+            ) : (
+              <p className="text-sm text-gray-600 dark:text-gray-300">{formatBRL(manualValue !== '' ? Number(manualValue) : marketPrice)}</p>
+            )}
+            {isOwner && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{marketPrice != null ? `Preço de mercado: ${formatBRL(marketPrice)}. Deixe vazio para usar esse valor.` : 'Sem preço de mercado: informe o valor manualmente se quiser.'}</p>}
+          </div>
+
           {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
 
           {isOwner && (
             <div className="flex flex-col gap-2 pt-2 border-t border-gray-100 dark:border-white/10">
               {/* Save */}
               <div className="flex gap-3">
-                <button type="submit" disabled={saving || uploading}
+                <button type="submit" disabled={saving || uploading || reading === 'lendo'}
                   className="flex-1 py-2.5 bg-violet-600 text-white font-semibold rounded-xl hover:bg-violet-700 transition-colors disabled:opacity-50 dark:bg-violet-500 dark:hover:bg-violet-600">
                   {saving ? 'Salvando…' : 'Salvar'}
                 </button>
@@ -658,6 +737,26 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   }
 
   useRegisterCardSearchTarget({ enabled: isExcess && isOwner, label: 'Excesso', onChoose: addCardToExcess })
+
+  // Valor do fichário: soma de cada espaço com carta (manual ou preço de mercado) × quantidade
+  const valuedSlots = folhas.flatMap(f => f.slots.filter(sl => sl && (sl.tcgdex_id || sl.manual_value_brl != null)))
+    .map(sl => ({ tcgdex_id: sl.tcgdex_id, manual_value_brl: sl.manual_value_brl, quantity: isExcess ? (sl.quantity ?? 1) : 1 }))
+  const valueKey = valuedSlots.map(v => `${v.tcgdex_id}:${v.manual_value_brl}:${v.quantity}`).join('|')
+  const [binderValue, setBinderValue] = useState(null)
+  useEffect(() => {
+    if (!valuedSlots.length) { setBinderValue(null); return }
+    let cancelled = false
+    Promise.all([getCardPrices(valuedSlots.map(v => v.tcgdex_id)), getRates()])
+      .then(([map, rates]) => { if (!cancelled) setBinderValue(totalValue(valuedSlots, map, rates)) })
+      .catch(() => { if (!cancelled) setBinderValue(null) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula quando cartas/valores mudam
+  }, [valueKey])
+  const valueBadge = binderValue && (
+    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+      Valor: {formatBRL(binderValue.total)}{binderValue.semPreco > 0 && <span className="font-normal text-gray-500 dark:text-gray-400"> ({binderValue.semPreco} sem preço)</span>}
+    </span>
+  )
 
   // Grava otimista e, se o banco recusar, volta a folha ao estado anterior. Devolve a mensagem de erro ou null.
   async function updateSlots(folha, newSlots) {
@@ -991,6 +1090,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div className="shrink-0 superficie-vidro border border-white/70 rounded-xl px-4 py-2.5 flex items-center gap-4 flex-wrap dark:border-white/10 backdrop-blur-md">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato de cada folha:</span>
           <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} = {cols * rows} espaços · definido na criação</span>
+          {valueBadge}
           {mergeControls}
         </div>
 
@@ -1081,6 +1181,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>
           <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} (fixo)</span>
+          {valueBadge}
           {mergeControls}
         </div>
       </header>

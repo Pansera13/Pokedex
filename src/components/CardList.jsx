@@ -1,10 +1,12 @@
+import { formatBRL } from '../lib/prices'
 const LANGUAGE_LABELS = { JA: 'Japonês', PT_BR: 'PT-BR', KO: 'Coreano', EN: 'Inglês', OTHER: 'Outro' }
 const RARITY_LABELS = {
   COMMON: 'Comum', UNCOMMON: 'Incomum', RARE: 'Rara',
   HOLO_RARE: 'Rara Holo', ULTRA_RARE: 'Ultra Rara', SECRET_RARE: 'Rara Secreta',
 }
 
-export default function CardList({ cards, onSetFeatured, onEdit, onDelete }) {
+// values (opcional): { [card.id]: valor em R$ ou null } — manual ou de mercado
+export default function CardList({ cards, onSetFeatured, onEdit, onDelete, values = {} }) {
   if (cards.length === 0) {
     return (
       <div className="text-center py-12 text-gray-400 border-2 border-dashed border-gray-200 rounded-xl text-sm dark:text-gray-500 dark:border-white/15">
@@ -43,6 +45,15 @@ export default function CardList({ cards, onSetFeatured, onEdit, onDelete }) {
               </span>
             )}
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+              {card.id in values && (
+                <>
+                  <dt className="text-gray-500 dark:text-gray-400">Valor</dt>
+                  <dd className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {formatBRL(values[card.id])}
+                    {card.manual_value_brl == null && values[card.id] != null && <span className="font-normal text-gray-400"> · mercado</span>}
+                  </dd>
+                </>
+              )}
               {card.collection && (
                 <>
                   <dt className="text-gray-500 dark:text-gray-400">Coleção</dt>

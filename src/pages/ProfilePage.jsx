@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import CollectionValue from '../components/CollectionValue'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
@@ -146,6 +147,8 @@ export default function ProfilePage() {
             {savingName ? 'Salvando...' : 'Salvar nome'}
           </button>
         </div>
+
+        {session?.user?.id && <CollectionValue userId={session.user.id} />}
 
         {/* Info: campos bloqueados */}
         <div className="w-full rounded-xl bg-gray-100 dark:bg-white/5 px-4 py-3 text-sm text-gray-500 dark:text-gray-400">

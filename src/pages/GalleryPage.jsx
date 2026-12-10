@@ -6,6 +6,9 @@ import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
+import { usePreloadImages } from '../hooks/usePreloadImages'
+import { cardThumb } from '../lib/images'
+import { PLACEHOLDER_URL } from '../lib/supabase'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getOrCreateInternal, POKEDEX_EXTRA } from '../lib/ficharios'
@@ -299,14 +302,19 @@ export default function GalleryPage() {
   const fitW = ((gridArea.w - binderChromeW(2)) / 2 - GRID_GAP * (cols - 1)) / cols * 88 / 63
   const cardH = gridArea.h > 0 ? Math.max(60, Math.min(CARD_MAX_H, fitH, fitW)) : CARD_MAX_H
   const cardW = cardH * 63 / 88
+
+  // Pré-carrega as imagens da próxima visualização (e depois da anterior) para a virada ser instantânea
+  const imageFor = pokemon => cardThumb(cardMap[pokemon.id]?.imageUrl, cardW) || PLACEHOLDER_URL(pokemon.id)
+  const spreadAt = p => (p < 1 || p > totalPages) ? [] : filtered.slice((p - 1) * spreadSize, p * spreadSize)
+  usePreloadImages(loading ? [] : [...spreadAt(currentPage + 1), ...spreadAt(currentPage - 1)].map(imageFor))
   const pageGridStyle = { gap: GRID_GAP, gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridAutoRows: `${cardH}px` }
 
   const renderPage = (items, side, pageNum) => (
     <BinderPage side={side} label={`pág. ${pageNum}`}>
       <div className="grid" style={pageGridStyle}>
-        {items.map(pokemon => (
+        {items.map((pokemon, i) => (
           <div key={pokemon.id} className="bolso-fichario rounded-lg p-0.5">
-            <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} />
+            <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} displayWidth={cardW} priority={i < 8} />
           </div>
         ))}
         {Array.from({ length: perPage - items.length }).map((_, i) => <EmptyPocket key={`vazio-${i}`} />)}

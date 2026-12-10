@@ -1,6 +1,10 @@
-import { useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import CardZoomViewer from './CardZoomViewer'
+import { recognizeCard } from '../lib/cardOcr'
+import { getCardDetails } from '../lib/tcgdex'
+import { getCardPrices, getRates, marketBrl, formatBRL } from '../lib/prices'
 
 const LANGUAGES = [
   { value: 'JA', label: 'Japonês' },
@@ -29,6 +33,47 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [zoomOpen, setZoomOpen] = useState(false)
+  const [tcgdexId, setTcgdexId] = useState(card?.tcgdex_id ?? initial?.tcgdexId ?? null)
+  const [manualValue, setManualValue] = useState(card?.manual_value_brl != null ? String(card.manual_value_brl) : '')
+  const [reading, setReading] = useState('') // '' | 'lendo' | 'ok' | 'falhou'
+  const [marketPrice, setMarketPrice] = useState(null)
+
+  // Preço de mercado (R$) da carta reconhecida, quando houver id da TCGdex
+  useEffect(() => {
+    if (!tcgdexId) { setMarketPrice(null); return }
+    let cancelled = false
+    Promise.all([getCardPrices([tcgdexId]), getRates()]).then(([map, rates]) => {
+      if (!cancelled) setMarketPrice(marketBrl(map.get(tcgdexId), rates))
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [tcgdexId])
+
+  // Lê a foto enviada e, se reconhecer a carta na TCGdex, preenche os campos
+  // Cada leitura ganha um número: se outra foto for enviada (ou o formulário fechar), a resposta antiga é ignorada
+  const readSeq = useRef(0)
+  useEffect(() => () => { readSeq.current++ }, [])
+  async function readCard(file) {
+    const seq = ++readSeq.current
+    setReading('lendo')
+    setTcgdexId(null) // foto nova: o id da carta anterior não vale mais
+    try {
+      const { candidates } = await recognizeCard(file)
+      if (seq !== readSeq.current) return
+      const found = candidates[0]
+      if (!found) { setReading('falhou'); return }
+      const d = await getCardDetails(found)
+      if (seq !== readSeq.current) return
+      if (d.collection) setCollection(d.collection)
+      if (d.language) setLanguage(d.language)
+      if (d.rarity) setRarity(d.rarity)
+      if (d.notes) setNotes(n => n || d.notes)
+      setTcgdexId(d.tcgdexId ?? found.id)
+      setReading('ok')
+    } catch {
+      if (seq === readSeq.current) setReading('falhou')
+    }
+  }
   const fileRef = useRef(null)
 
   const handleFileChange = async (e) => {
@@ -44,7 +89,10 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
         .from('card-images')
         .upload(path, file, { upsert: true })
       if (error) setSaveError(`Erro no upload: ${error.message}`)
-      else setImageUrl(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/card-images/${path}`)
+      else {
+        setImageUrl(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/card-images/${path}`)
+        readCard(file) // não bloqueia: o usuário já pode preencher enquanto lê
+      }
     } finally {
       setUploading(false)
     }
@@ -52,6 +100,7 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (manualValue !== '' && !(Number(manualValue) >= 0 && Number(manualValue) <= 100000)) { setSaveError('Informe um valor entre R$ 0 e R$ 100.000 (ex: 12,50).'); return }
     setSaving(true)
     setSaveError('')
     const err = await onSave(
@@ -61,6 +110,8 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
         rarity: rarity || null,
         notes: notes || null,
         image_url: imageUrl || null,
+        tcgdex_id: tcgdexId || null,
+        manual_value_brl: manualValue === '' ? null : Math.round(Number(manualValue) * 100) / 100,
       },
       card?.id
     )
@@ -82,7 +133,10 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2 dark:text-gray-300">Imagem da carta</label>
             {imageUrl && (
-              <img src={imageUrl} alt="Preview" className="w-32 rounded-lg mb-3 shadow-sm" />
+              <button type="button" onClick={() => setZoomOpen(true)} title="Ver de perto" aria-label="Ver a carta de perto"
+                className="block w-32 mb-3 rounded-lg shadow-sm overflow-hidden cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-violet-400">
+                <img src={imageUrl} alt="Preview" className="w-full" />
+              </button>
             )}
             <input
               ref={fileRef}
@@ -91,14 +145,26 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
               onChange={handleFileChange}
               className="hidden"
             />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10"
-            >
-              {uploading ? 'Enviando...' : imageUrl ? 'Trocar imagem' : 'Selecionar imagem'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={uploading}
+                className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10"
+              >
+                {uploading ? 'Enviando...' : imageUrl ? 'Trocar imagem' : 'Selecionar imagem'}
+              </button>
+              {imageUrl && (
+                <button type="button" onClick={() => setZoomOpen(true)}
+                  className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors dark:border-white/20 dark:text-gray-300 dark:hover:bg-white/10">
+                  🔍 Ampliar
+                </button>
+              )}
+            </div>
+            {reading === 'lendo' && <p role="status" className="mt-2 text-xs text-gray-500 dark:text-gray-400">🔍 Lendo carta…</p>}
+            {reading === 'ok' && <p role="status" className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">✓ Carta reconhecida: campos preenchidos. Confira antes de salvar.</p>}
+            {reading === 'falhou' && <p role="status" className="mt-2 text-xs text-amber-600 dark:text-amber-400">Não reconhecemos a carta. Preencha os campos manualmente.</p>}
+            {zoomOpen && imageUrl && <CardZoomViewer src={imageUrl} alt={`Carta de ${pokemon.name}`} onClose={() => setZoomOpen(false)} />}
           </div>
 
           {/* Collection */}
@@ -151,13 +217,24 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
             />
           </div>
 
+          {/* Valor */}
+          <div>
+            <label htmlFor="card-value" className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Valor (R$)</label>
+            <input id="card-value" type="number" min="0" max="100000" step="0.01" inputMode="decimal" value={manualValue} onChange={e => setManualValue(e.target.value)}
+              placeholder={marketPrice != null ? `Mercado: ${formatBRL(marketPrice)}` : 'Opcional'}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {marketPrice != null ? `Preço de mercado: ${formatBRL(marketPrice)} (Cardmarket). Deixe vazio para usar esse valor.` : 'Sem preço de mercado: informe o valor manualmente se quiser.'}
+            </p>
+          </div>
+
           {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
 
           {/* Actions */}
           <div className="flex gap-3 pt-2">
             <button
               type="submit"
-              disabled={saving || uploading}
+              disabled={saving || uploading || reading === 'lendo'}
               className="flex-1 py-2 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 dark:bg-blue-500 dark:hover:bg-blue-600"
             >
               {saving ? 'Salvando...' : 'Salvar'}

@@ -165,6 +165,14 @@ export async function getCardDetails(card) {
     collection: info?.set?.name ?? card.setName,
     rarity: mapRarity(english?.rarity ?? info?.rarity),
     language: LANG_MAP[card.lang] ?? 'OTHER',
+    // Usados pelos decks: separar Pokémon/Treinador/Energia e escolher a capa
+    name: info?.name ?? card.name ?? null,
+    category: english?.category ?? info?.category ?? null, // Pokemon | Trainer | Energy
+    energyType: english?.energyType ?? info?.energyType ?? null, // Basic | Special
+    hp: Number(info?.hp ?? english?.hp) || null,
+    tcgdexId: card.id,
+    localId: card.localId,
+    setName: info?.set?.name ?? card.setName ?? null,
     notes: `${card.localId}/${card.total ?? '?'}`,
   }
 }

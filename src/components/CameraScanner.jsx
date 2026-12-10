@@ -1,58 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { findCardsByNumber, findCardsByName, getCardDetails, fetchCardVariants } from '../lib/tcgdex'
+import { getCardDetails, fetchCardVariants } from '../lib/tcgdex'
+import { extractPokemonName, extractNumber as extractNumberFromOcr, smartSearch } from '../lib/cardOcr'
 import pokemonData from '../data/pokemon.json'
-
-const normalize = s => String(s ?? '').normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase()
-
-// Chaves de busca: nome completo sem espaços ("mrmime") e, para formas ("Giratina Altered"), só a primeira palavra
-const POKEMON_KEYS = pokemonData.flatMap(p => {
-  const words = p.name.split(' ')
-  const keys = [{ key: normalize(p.name), query: p.name }]
-  if (words.length > 1 && words[0].length >= 5) keys.push({ key: normalize(words[0]), query: words[0] })
-  return keys
-})
-
-function levenshtein(a, b) {
-  if (Math.abs(a.length - b.length) > 2) return 99
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i]
-    for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-    }
-    prev = cur
-  }
-  return prev[b.length]
-}
-
-// Procura no texto do OCR a palavra mais parecida com um nome de Pokémon (tolerando erros de leitura)
-function extractPokemonName(text) {
-  // "Evolves from Ivysaur" / "Evolui de Ivysaur" citam a pré-evolução, não a carta
-  const clean = text.replace(/(evolves\s+from|evolui\s+de)\s+\S+/gi, ' ')
-  const words = clean.split(/[^A-Za-zÀ-ÿ]+/).map(normalize).filter(w => w.length >= 2)
-  // Palavras soltas + pares ("Mr" + "Mime" → "mrmime")
-  const tokens = [...words.map(w => w.length >= 3 ? w : ''), ...words.slice(1).map((w, i) => words[i] + w)]
-  let best = null
-  tokens.forEach((token, position) => {
-    if (!token) return
-    for (const { key, query } of POKEMON_KEYS) {
-      const maxDist = key.length < 5 ? 0 : key.length < 7 ? 1 : 2
-      const dist = key === token ? 0 : levenshtein(token, key)
-      if (dist > maxDist) continue
-      // Menos erros primeiro; empate → o que aparece antes (o nome fica no topo da carta) → nome mais longo
-      const score = dist * 1000 + (position % words.length) - key.length / 100
-      if (!best || score < best.score) best = { score, query }
-    }
-  })
-  return best?.query ?? null
-}
-
-// Só aceita o formato "019/114" no OCR (números soltos na carta são HP, dano etc.)
-function extractNumberFromOcr(text) {
-  const m = text.match(/(\d{1,3})\s*\/\s*(\d{1,3})/)
-  return m ? { number: String(parseInt(m[1], 10)), total: parseInt(m[2], 10) } : null
-}
 
 // Texto digitado: aceita "019/114", "19", "Pikachu", "Pikachu 019/114"
 function parseManual(text) {
@@ -63,32 +13,6 @@ function parseManual(text) {
     : standalone ? { number: String(parseInt(standalone[1], 10)), total: null } : null
   const name = text.replace(/\d+\s*\/?\s*\d*/g, ' ').replace(/\s+/g, ' ').trim()
   return { number, name: name.length >= 2 ? name : null }
-}
-
-const matchesName = (card, name) => {
-  const n = normalize(name)
-  return normalize(card.name).includes(n) || normalize(card.englishName).includes(n)
-}
-
-// Combina nome + número: busca pelo número e filtra pelo nome; se não achar, busca pelo nome e prioriza o número
-async function smartSearch({ name, number }) {
-  if (number) {
-    let byNumber = await findCardsByNumber(number).catch(() => [])
-    // Total lido errado? tenta sem o total
-    if (byNumber.length === 0 && number.total != null) {
-      byNumber = await findCardsByNumber({ ...number, total: null }).catch(() => [])
-    }
-    if (!name) return byNumber
-    const both = byNumber.filter(c => matchesName(c, name))
-    if (both.length > 0) return both
-  }
-  if (!name) return []
-  const byName = await findCardsByName(name).catch(() => [])
-  if (!number) return byName
-  const sameNumber = c => String(parseInt(c.localId, 10)) === number.number
-  const sameTotal = c => number.total != null && c.total === number.total
-  return [...byName].sort((a, b) =>
-    (sameNumber(b) - sameNumber(a)) || (sameTotal(b) - sameTotal(a)))
 }
 
 // Recorta a área da carta (centro do frame), escala e converte para cinza com mais contraste

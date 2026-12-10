@@ -6,14 +6,17 @@ Esquema inferido das queries do app; não há migrations no repositório.
 ## Tabelas
 ```
 profiles   id (= auth.users.id), display_name, avatar_url
-cards      id, user_id, pokemon_id, image_url, collection, language, rarity, notes, is_featured
+cards      id, user_id, pokemon_id, image_url, collection, language, rarity, notes, is_featured,
+           tcgdex_id, manual_value_brl (numeric ≥ 0, R$)
+card_prices tcgdex_id (pk), eur_trend, usd_market, updated_at  — cache compartilhado de preços (24 h)
 ficharios  id, user_id, name, is_public, cols, rows, created_at
 folhas     id, fichario_id → ficharios.id, position, slots (jsonb)
 ```
 
 ## folhas.slots (jsonb, array de cols*rows)
 ```
-{ occupied, colspan, rowspan, image_url, collection, language, rarity, notes, quantity?, pokemon_id? }
+{ occupied, colspan, rowspan, image_url, collection, language, rarity, notes, quantity?, pokemon_id?,
+  tcgdex_id?, manual_value_brl? }
 quantity (1–99) e pokemon_id só são usados no Excesso (__excesso__); ausente = 1 / sem Pokémon
 null = célula coberta por um espaço mesclado (o mestre fica no canto superior esquerdo)
 ```
@@ -27,6 +30,9 @@ null = célula coberta por um espaço mesclado (o mestre fica no canto superior 
   (policies `ficharios_select_public_anon` e `folhas_select_public_anon`, só leitura para `anon`).
 - Trocar visibilidade: hooks/useFicharioVisibility.js. Excluir: lib/ficharios.js `deleteFichario`
   (apaga o fichário, folhas saem por ON DELETE CASCADE, imagens de slot-images só depois).
+- Valor de carta (lib/prices.js): `manual_value_brl` tem prioridade; senão preço de mercado da TCGdex
+  (Cardmarket trend em € ou TCGPlayer market em US$) convertido para R$. `card_prices`: select para todos,
+  insert/update só logado. Checks de faixa/formato e trigger card_prices_guard (updated_at do servidor, 1 regravação a cada ~23 h): docs/sql/harden_card_prices.sql.
 - "Explorar" faz join `profiles!inner(display_name)` em fichários públicos.
 
 ## Storage

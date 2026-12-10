@@ -7,6 +7,9 @@ import PokemonCard from '../components/PokemonCard'
 import CameraScanner from '../components/CameraScanner'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
+import { usePreloadImages } from '../hooks/usePreloadImages'
+import { cardThumb } from '../lib/images'
+import { PLACEHOLDER_URL } from '../lib/supabase'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getOrCreateInternal, POKEDEX_EXTRA } from '../lib/ficharios'
@@ -280,6 +283,11 @@ export default function MobileGalleryPage() {
   const currentPage = Math.min(page, totalPages)
   const pageItems = useMemo(() => filtered.slice((currentPage - 1) * perPage, currentPage * perPage), [filtered, currentPage, perPage])
 
+  // Pré-carrega as imagens da próxima página (e depois da anterior) para a virada ser instantânea
+  const imageFor = pokemon => cardThumb(cardMap[pokemon.id]?.imageUrl, cardWidth) || PLACEHOLDER_URL(pokemon.id)
+  const pageAt = p => (p < 1 || p > totalPages) ? [] : filtered.slice((p - 1) * perPage, p * perPage)
+  usePreloadImages(loading ? [] : [...pageAt(currentPage + 1), ...pageAt(currentPage - 1)].map(imageFor))
+
   const setPage = p => {
     const next = new URLSearchParams(searchParams)
     next.set('page', String(Math.max(1, Math.min(p, totalPages))))
@@ -366,9 +374,9 @@ export default function MobileGalleryPage() {
                 left={
                   <BinderPage>
                     <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, ${cardWidth}px)`, gridAutoRows: cardHeight > 0 ? `${cardHeight}px` : undefined, gap: `${GAP}px` }}>
-                      {pageItems.map(pokemon => (
+                      {pageItems.map((pokemon, i) => (
                         <div key={pokemon.id} className="bolso-fichario rounded-lg p-0.5">
-                          <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} />
+                          <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} displayWidth={cardWidth} priority={i < 8} />
                         </div>
                       ))}
                       {Array.from({ length: perPage - pageItems.length }).map((_, i) => <EmptyPocket key={`vazio-${i}`} />)}

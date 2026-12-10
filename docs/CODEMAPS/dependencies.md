@@ -3,7 +3,8 @@
 
 ## Serviços externos
 - Supabase: Auth, Postgres (RLS), Storage. Config via .env: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
-- TCGdex API (https://api.tcgdex.net/v2): gratuita, sem chave. Busca e variantes por idioma
+- Frankfurter (https://api.frankfurter.dev/v1): câmbio diário do BCE (€ e US$ → R$), sem chave; cache 24 h no localStorage `pokedex-cambio`
+- TCGdex API (https://api.tcgdex.net/v2): gratuita, sem chave. Busca, variantes por idioma e `pricing`
 - Vercel: hospedagem (vercel.json reescreve tudo para /index.html)
 - PokéAPI: só no script fetch-pokemon.js, para gerar src/data/pokemon.json
 
