@@ -36,6 +36,7 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
 - Área de Excesso (/excesso) é o fichário interno `__excesso__` (um por usuário, criado na 1ª visita); espaços dele guardam também `quantity` (1–99) e `pokemon_id`
 - Decks (/decks, /decks/:id público): tabelas `decks` e `deck_cards` (quantidade 1–99, category Pokemon/Trainer/Energy); capa = `cover_card_id` ou automática (Pokémon mais raro, empate maior HP) em `lib/decks.js`; regra 60 cartas / 4 cópias só avisa
 - Valor das cartas (lib/prices.js): manual em R$ tem prioridade, senão preço de mercado da TCGdex em R$ (cache `card_prices` 24 h); aparece na Pokédex, fichários, decks e no perfil (total + top 10). Foto enviada passa por OCR (lib/cardOcr.js) e preenche coleção/raridade/idioma/`tcgdex_id`
+- Lista de desejos (/desejos, /desejos/:userId pública): tabelas `wishlist` (única por user_id + tcgdex_id; `obtained_at` = conseguida) e `wishlist_settings` (id = user_id, is_public); "⭐ Quero essa" fica na carta expandida da busca (`lib/wishlist.js`)
 - Menu fixo no topo vem de `AppShell` + `TopNav` (só com sessão); páginas usam `h-full`/`min-h-full`, não `h-screen`, e não repetem busca/avatar/tema/sair no próprio cabeçalho
 
 ## Cuidados

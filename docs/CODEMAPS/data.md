@@ -11,6 +11,9 @@ cards      id, user_id, pokemon_id, image_url, collection, language, rarity, not
 card_prices tcgdex_id (pk), eur_trend, usd_market, updated_at  — cache compartilhado de preços (24 h)
 ficharios  id, user_id, name, is_public, cols, rows, created_at
 folhas     id, fichario_id → ficharios.id, position, slots (jsonb)
+wishlist   id, user_id, tcgdex_id, name, image_url, collection, rarity, note, obtained_at, created_at
+           unique (user_id, tcgdex_id)
+wishlist_settings id (= user_id), is_public — lista pública: anon lê wishlist via exists(is_public)
 ```
 
 ## folhas.slots (jsonb, array de cols*rows)

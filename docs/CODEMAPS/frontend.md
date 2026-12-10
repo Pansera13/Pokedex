@@ -5,6 +5,8 @@
 ```
 /login, /register            públicas
 /ficharios/:id               pública (fichário público) ou do dono
+/decks/:id                   pública (deck público) ou do dono
+/desejos/:userId             WishlistPage      lista de desejos pública (só leitura) ou do dono
 <AuthGuard>
   /                          HomePage          escolhe modo PC ou Mobile
   /pc                        GalleryPage       Pokédex PC (2 páginas por visualização)
@@ -12,10 +14,12 @@
   /pokemon/:id               PokemonDetailPage cartas de um Pokémon (CRUD em `cards`)
   /ficharios                 FichariosPage     "Meus" + "Explorar" (públicos)
   /ficharios/new             NewFicharioPage   nome, colunas × linhas (fixo), visibilidade
-  /perfil                    ProfilePage       nome e avatar
+  /perfil                    ProfilePage       nome, avatar, valor da coleção + top 10
   /excesso                   ExcessoPage       cria/abre __excesso__ e renderiza FicharioDetailPage
+  /decks                     DecksPage         deckboxes do usuário
+  /desejos                   WishlistPage      minha lista de desejos
 ```
-Todas as rotas ficam dentro de `AppShell` (h-dvh): `TopNav` no topo (Pokédex · Fichários · Excesso · busca · avatar · tema · sair, só com sessão) e `<main>` rolável abaixo.
+Todas as rotas ficam dentro de `AppShell` (h-dvh): `TopNav` no topo (Pokédex · Fichários · Excesso · Decks · Desejos · busca · avatar · tema · sair, só com sessão) e `<main>` rolável abaixo.
 
 ## Páginas → componentes
 ```
@@ -33,6 +37,8 @@ src/pages/GalleryPage.jsx (~410) Pokédex PC, filtros na URL, folhas extras
 src/pages/MobileGalleryPage.jsx (~420) Pokédex celular, folhas extras, botão de câmera
 src/components/Binder.jsx visual de fichário: Binder, BinderPage, EmptyPocket, binderChromeW/H
 src/components/CameraScanner.jsx (~340) câmera + tesseract.js → TCGdex (helpers de OCR vêm de lib/cardOcr.js)
+src/pages/WishlistPage.jsx /desejos (dono) e /desejos/:userId (pública): falta/conseguidas, observação, visibilidade
+src/lib/wishlist.js listWishlist, getWishlistSettings, addToWishlist (evento wishlist:changed), removeFromWishlist, setObtained, updateNote
 src/components/CollectionValue.jsx valor total da coleção + top 10 (ProfilePage)
 src/lib/cardOcr.js recognizeCard(file): OCR da foto enviada → candidatos TCGdex (CardForm e SlotModal preenchem os campos)
 src/lib/prices.js getRates, getCardPrices (cache card_prices 24 h), unitValue, totalValue, formatBRL

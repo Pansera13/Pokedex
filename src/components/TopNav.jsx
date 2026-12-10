@@ -47,6 +47,7 @@ export default function TopNav() {
     { label: 'Fichários', icon: '📚', to: `/ficharios?mode=${mode}`, active: pathname.startsWith('/ficharios') },
     { label: 'Excesso', icon: '🔁', to: `/excesso?mode=${mode}`, active: pathname.startsWith('/excesso') },
     { label: 'Decks', icon: '🃏', to: '/decks', active: pathname.startsWith('/decks') },
+    { label: 'Desejos', icon: '⭐', to: '/desejos', active: pathname.startsWith('/desejos') },
   ]
 
   async function handleSignOut() {

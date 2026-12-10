@@ -12,6 +12,7 @@ import ProfilePage from './pages/ProfilePage'
 import ExcessoPage from './pages/ExcessoPage'
 import DecksPage from './pages/DecksPage'
 import DeckDetailPage from './pages/DeckDetailPage'
+import WishlistPage from './pages/WishlistPage'
 import AuthGuard from './components/AuthGuard'
 import AppShell from './components/AppShell'
 
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/ficharios/:id" element={<FicharioDetailPage />} />
         <Route path="/decks/:id" element={<DeckDetailPage />} />
+        <Route path="/desejos/:userId" element={<WishlistPage />} />
         <Route element={<AuthGuard />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/pc" element={<GalleryPage />} />
@@ -34,6 +36,7 @@ export default function App() {
           <Route path="/perfil" element={<ProfilePage />} />
           <Route path="/excesso" element={<ExcessoPage />} />
           <Route path="/decks" element={<DecksPage />} />
+          <Route path="/desejos" element={<WishlistPage />} />
         </Route>
       </Route>
     </Routes>

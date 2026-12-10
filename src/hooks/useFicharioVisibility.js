@@ -46,7 +46,7 @@ export function useFicharioVisibility({ ficharioId, isPublic, onSaved, nome = 'e
     message: next
       ? 'Qualquer pessoa com o link poderá ver.'
       : 'O link deixará de funcionar para outras pessoas.',
-    confirmLabel: next ? '🌐 Tornar público' : '🔒 Tornar privado',
+    confirmLabel: next ? `🌐 Tornar ${feminino ? 'pública' : 'público'}` : `🔒 Tornar ${feminino ? 'privada' : 'privado'}`,
     onConfirm: confirm,
     onCancel: cancel,
   }

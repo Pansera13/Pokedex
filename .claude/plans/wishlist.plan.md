@@ -1,7 +1,7 @@
 # Plan: Lista de desejos (wishlist)
 
-**Origem**: /ecc:plan em 2026-12-10 — AGUARDANDO APROVAÇÃO do usuário
-**Branch**: desenvolvimento (nada commitado; não commitar sem pedido)
+**Origem**: /ecc:plan em 2026-12-10 — APROVADO ("pode sim")
+**Branch**: lista-desejos (criada da main após o commit 7323dc1; main local ainda NÃO enviada ao GitHub)
 **Complexidade**: Média
 
 ## Para retomar
@@ -45,18 +45,18 @@ e pode deixar a lista pública (/desejos/:userId abre sem login).
 | `CLAUDE.md`, `docs/CODEMAPS/*` | UPDATE | documentar |
 
 ## Progresso
-- [ ] **W1 Banco** (apply_migration `add_wishlist`):
+- [x] **W1 Banco** (FEITO: migração add_wishlist aplicada) (apply_migration `add_wishlist`):
   - `wishlist (id uuid pk default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users on delete cascade, tcgdex_id text not null check (formato igual card_prices), name text not null check (length <= 120), image_url text check (length <= 500), collection text, rarity text, note text check (length <= 500), obtained_at timestamptz, created_at timestamptz default now(), unique (user_id, tcgdex_id))` + índice em user_id
   - `wishlist_settings (id uuid pk references auth.users on delete cascade default auth.uid(), is_public boolean not null default false)`
   - RLS wishlist: select/insert/update/delete own (authenticated); select para anon e authenticated quando `exists (select 1 from wishlist_settings s where s.id = wishlist.user_id and s.is_public)`
   - RLS settings: select own ou is_public (authenticated), select is_public (anon), insert/update own; revogar truncate
   - Se a aprovação for recusada: salvar em `docs/sql/add_wishlist.sql` para o usuário rodar
-- [ ] **W2 `src/lib/wishlist.js`** no estilo de `lib/decks.js`
-- [ ] **W3 CardSearch**: botão "⭐ Quero essa" ao lado de cada variante; estados "Adicionando…" / "✓ Na lista" / "Já está na lista"; só aparece com sessão
-- [ ] **W4 WishlistPage**: grade de cartas (imagem, nome, coleção, observação editável); ações Remover (ConfirmDialog) e "Consegui" / "Desfazer"; abas ou seções "Falta (N)" / "Conseguidas (N)"; botão Público/Privado com `useFicharioVisibility` + "Copiar link"; visitante só lê; layout PC e celular; todas as classes com `dark:`
-- [ ] **W5 Rotas + menu**: `/desejos` (AuthGuard), `/desejos/:userId` (pública); item no TopNav
-- [ ] **W6 Verificação**: `npx vite build`; navegador logado (adicionar pela busca, marcar, remover, tornar pública e abrir deslogado); `ecc:react-reviewer` + `ecc:security-reviewer` (+ `ecc:database-reviewer` na migração); corrigir achados
-- [ ] **W7 Docs**: CLAUDE.md e docs/CODEMAPS; avisar o usuário
+- [x] **W2** (FEITO) `src/lib/wishlist.js`** no estilo de `lib/decks.js`
+- [x] **W3 CardSearch** (FEITO: botão no painel da carta expandida, 1 por carta, não por idioma): botão "⭐ Quero essa" ao lado de cada variante; estados "Adicionando…" / "✓ Na lista" / "Já está na lista"; só aparece com sessão
+- [x] **W4 WishlistPage** (FEITO): grade de cartas (imagem, nome, coleção, observação editável); ações Remover (ConfirmDialog) e "Consegui" / "Desfazer"; abas ou seções "Falta (N)" / "Conseguidas (N)"; botão Público/Privado com `useFicharioVisibility` + "Copiar link"; visitante só lê; layout PC e celular; todas as classes com `dark:`
+- [x] **W5 Rotas + menu** (FEITO): `/desejos` (AuthGuard), `/desejos/:userId` (pública); item no TopNav
+- [x] **W6 Verificação** (FEITO: navegador ok; react-reviewer e database-reviewer rodados; correções aplicadas; migração harden_wishlist aplicada — update só em obtained_at/note/is_public, imagem só assets.tcgdex.net)
+- [x] **W7 Docs** (FEITO): CLAUDE.md e docs/CODEMAPS; avisar o usuário
 
 ## Riscos
 | Risco | Probabilidade | Mitigação |

@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { findCardsByName, findCardsByNumber, getCardDetails, parseCardNumber, fetchCardVariants } from '../lib/tcgdex'
+import { addToWishlist } from '../lib/wishlist'
+import { useAuth } from '../contexts/AuthContext'
 
 const MAX_RESULTS = 150
+const WANT_LABEL = { adding: 'Adicionando…', added: '✓ Na lista de desejos', duplicate: 'Já está na lista', error: 'Erro, tente de novo' }
 
 const stripZeros = n => String(n ?? '').replace(/^0+(?=\d)/, '')
 
@@ -38,6 +41,8 @@ export default function CardSearch({ variant = 'floating', target = null }) {
   const [expandedCard, setExpandedCard] = useState(null)
   const [variants, setVariants] = useState([])
   const [loadingVariants, setLoadingVariants] = useState(false)
+  const { session } = useAuth()
+  const [wished, setWished] = useState({}) // { [card.id]: 'adding' | 'added' | 'duplicate' | 'error' }
 
   const query = parseCardNumber(text)
   const nameSearch = !query && text.trim().length >= 2 ? text.trim() : null
@@ -93,10 +98,21 @@ export default function CardSearch({ variant = 'floating', target = null }) {
     }
   }
 
+  // "Quero essa": guarda a carta na lista de desejos (a mesma carta vale para todos os idiomas)
+  async function want(card) {
+    setWished(w => ({ ...w, [card.id]: 'adding' }))
+    try {
+      const result = await addToWishlist(await getCardDetails(card))
+      setWished(w => ({ ...w, [card.id]: result.error ? 'error' : result.duplicate ? 'duplicate' : 'added' }))
+    } catch {
+      setWished(w => ({ ...w, [card.id]: 'error' }))
+    }
+  }
+
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
+        onClick={() => { setWished({}); setOpen(true) }}
         className={variant === 'header'
           ? 'shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors dark:bg-blue-500 dark:hover:bg-blue-600'
           : 'fixed bottom-5 right-5 z-40 flex items-center gap-2 px-5 py-3 rounded-full bg-blue-600 text-white font-semibold shadow-lg hover:bg-blue-700 active:scale-95 transition dark:bg-blue-500 dark:hover:bg-blue-600'}
@@ -160,6 +176,17 @@ export default function CardSearch({ variant = 'floating', target = null }) {
 
                       {expandedCard?.id === card.id && (
                         <div className="border-t border-gray-100 dark:border-white/10 px-3 py-2">
+                          {session && (
+                            <button
+                              type="button"
+                              onClick={() => want(card)}
+                              disabled={wished[card.id] === 'adding' || wished[card.id] === 'added' || wished[card.id] === 'duplicate'}
+                              className="mb-2 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-semibold hover:bg-amber-200 transition-colors disabled:opacity-70 disabled:hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25 dark:disabled:hover:bg-amber-500/15"
+                            >
+                              {WANT_LABEL[wished[card.id]] ?? '⭐ Quero essa'}
+                            </button>
+                          )}
+                          <span role="status" className="sr-only">{wished[card.id] && wished[card.id] !== 'adding' ? WANT_LABEL[wished[card.id]] : ''}</span>
                           {loadingVariants ? (
                             <p className="text-xs text-gray-400 dark:text-gray-500">Buscando idiomas…</p>
                           ) : variants.length === 0 ? (
