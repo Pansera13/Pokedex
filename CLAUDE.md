@@ -33,6 +33,8 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
 - Visual de fichário (capa, 2 folhas, espiral, bolsos) vem de src/components/Binder.jsx; PC mostra 2 páginas, celular 1
 - Só uma carta `is_featured` por Pokémon; é ela que aparece na Pokédex
 - Fichário público abre sem login em /ficharios/:id
+- Área de Excesso (/excesso) é o fichário interno `__excesso__` (um por usuário, criado na 1ª visita); espaços dele guardam também `quantity` (1–99) e `pokemon_id`
+- Menu fixo no topo vem de `AppShell` + `TopNav` (só com sessão); páginas usam `h-full`/`min-h-full`, não `h-screen`, e não repetem busca/avatar/tema/sair no próprio cabeçalho
 
 ## Cuidados
 - `.env` tem as chaves do Supabase e não vai para o git

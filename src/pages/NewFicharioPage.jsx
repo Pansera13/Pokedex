@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import ThemeToggle from '../components/ThemeToggle'
 import { useAuth } from '../contexts/AuthContext'
 
 export default function NewFicharioPage() {
@@ -34,14 +33,13 @@ export default function NewFicharioPage() {
   }
 
   return (
-    <div className="min-h-screen bg-por-do-sol flex flex-col">
+    <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors dark:text-gray-500 dark:hover:text-gray-300">
             ← Voltar
           </button>
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Novo Fichário</h1>
-          <ThemeToggle size="sm" className="ml-auto" />
         </div>
       </header>
 

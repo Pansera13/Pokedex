@@ -1,11 +1,9 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import ThemeToggle from '../components/ThemeToggle'
-import UserAvatar from '../components/UserAvatar'
 import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { deleteFichario } from '../lib/ficharios'
+import { deleteFichario, EXCESSO, POKEDEX_EXTRA } from '../lib/ficharios'
 
 // Fichários internos começam com "__" (ex.: __pokedex_extra__). No LIKE o "_" é coringa
 // de um caractere, então precisa de escape: sem ele, '__%' escondia todo nome com 2+ letras.
@@ -70,7 +68,8 @@ export default function FichariosPage() {
           .from('ficharios')
           .select('id, name, cols, rows, created_at, profiles!inner(display_name)')
           .eq('is_public', true)
-          .not('name', 'like', INTERNAL_NAME_PATTERN)
+          // Dos fichários internos, só o Excesso aparece no Explorar (para trocas)
+          .neq('name', POKEDEX_EXTRA)
           .order('created_at', { ascending: false })
           .limit(50)
         if (nameFilter.trim()) q = q.ilike('name', `%${escapeLike(nameFilter.trim())}%`)
@@ -102,26 +101,15 @@ export default function FichariosPage() {
     setPendingDelete(null)
   }
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut()
-    navigate('/login')
-  }
 
   return (
-    <div className="min-h-screen bg-por-do-sol flex flex-col">
+    <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate('/')} className="text-gray-400 hover:text-gray-600 transition-colors dark:text-gray-500 dark:hover:text-gray-300">
             ← Início
           </button>
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Fichários</h1>
-          <div className="ml-auto flex items-center gap-2">
-            <UserAvatar />
-            <button onClick={handleSignOut} className="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors dark:text-gray-400 dark:hover:text-red-400">
-              Sair
-            </button>
-            <ThemeToggle size="sm" />
-          </div>
         </div>
       </header>
 
@@ -246,7 +234,7 @@ export default function FichariosPage() {
                 {exploring.map(f => (
                   <li key={f.id} className="flex items-center gap-3 superficie-vidro rounded-2xl shadow-sm border border-white/90 px-4 py-3 backdrop-blur-md dark:border-white/10">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-gray-800 dark:text-gray-200 truncate">{f.name}</p>
+                      <p className="font-semibold text-gray-800 dark:text-gray-200 truncate">{f.name === EXCESSO ? '🔁 Excesso de cartas' : f.name}</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         por {f.profiles?.display_name ?? 'Usuário'} · {f.cols}×{f.rows}
                       </p>

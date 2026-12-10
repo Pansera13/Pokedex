@@ -13,13 +13,15 @@ folhas     id, fichario_id → ficharios.id, position, slots (jsonb)
 
 ## folhas.slots (jsonb, array de cols*rows)
 ```
-{ occupied, colspan, rowspan, image_url, collection, language, rarity, notes }
+{ occupied, colspan, rowspan, image_url, collection, language, rarity, notes, quantity?, pokemon_id? }
+quantity (1–99) e pokemon_id só são usados no Excesso (__excesso__); ausente = 1 / sem Pokémon
 null = célula coberta por um espaço mesclado (o mestre fica no canto superior esquerdo)
 ```
 
 ## Regras de negócio
 - Um `is_featured` por pokemon_id; é a carta mostrada na Pokédex.
-- Fichários com nome iniciado em `__` são internos (ex.: `__pokedex_extra__`) e ficam fora da lista.
+- Fichários com nome iniciado em `__` são internos e ficam fora da lista: `__pokedex_extra__` e `__excesso__`
+  (um de cada por usuário, índices únicos parciais; criados por getOrCreateInternal). O Excesso público aparece no Explorar.
 - cols/rows do fichário são fixos depois de criado; folhas novas usam makeSlots(cols, rows).
 - Fichário privado só abre para o dono; público abre sem login em /ficharios/:id
   (policies `ficharios_select_public_anon` e `folhas_select_public_anon`, só leitura para `anon`).

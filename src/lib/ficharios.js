@@ -1,45 +1,51 @@
 import { supabase } from './supabase'
 
+// Fichários internos: um por usuário, criados sob demanda e fora da lista "Meus Fichários"
 export const POKEDEX_EXTRA = '__pokedex_extra__'
-const pendingPokedex = new Map() // userId → promessa em andamento
+export const EXCESSO = '__excesso__'
+export const INTERNAL_LABELS = { [EXCESSO]: 'Excesso', [POKEDEX_EXTRA]: 'Pokédex (folhas extras)' }
+export const isInternalName = name => typeof name === 'string' && name.startsWith('__')
 
-// Busca o fichário interno da Pokédex (folhas extras + visibilidade) e cria só se não existir.
+const pending = new Map() // `${userId}:${name}` → promessa em andamento
+
+// Busca um fichário interno do usuário e cria só se não existir.
 // Antes usava maybeSingle(): com 2+ cópias ele falhava, o código achava que não existia e criava outra,
 // e cada visita gerava cópias novas e privadas. Agora pega sempre a mais antiga e
 // compartilha a chamada em andamento (o StrictMode roda o efeito duas vezes).
-export function getOrCreatePokedexExtra(userId) {
-  if (!pendingPokedex.has(userId)) {
-    const promise = findOrCreate(userId).finally(() => pendingPokedex.delete(userId))
-    pendingPokedex.set(userId, promise)
+export function getOrCreateInternal(userId, name, { cols = 3, rows = 3 } = {}) {
+  const key = `${userId}:${name}`
+  if (!pending.has(key)) {
+    const promise = findOrCreate(userId, name, cols, rows).finally(() => pending.delete(key))
+    pending.set(key, promise)
   }
-  return pendingPokedex.get(userId)
+  return pending.get(key)
 }
 
-async function findOldest(userId) {
+async function findOldest(userId, name) {
   const { data, error } = await supabase
     .from('ficharios')
     .select('id, is_public')
     .eq('user_id', userId)
-    .eq('name', POKEDEX_EXTRA)
+    .eq('name', name)
     .order('created_at', { ascending: true })
     .limit(1)
   return { fichario: data?.[0] ?? null, error }
 }
 
-async function findOrCreate(userId) {
-  const found = await findOldest(userId)
+async function findOrCreate(userId, name, cols, rows) {
+  const found = await findOldest(userId, name)
   if (found.error) return { error: found.error.message }
   if (found.fichario) return { fichario: found.fichario, isNew: false }
 
   const { data, error } = await supabase
     .from('ficharios')
-    .insert({ user_id: userId, name: POKEDEX_EXTRA, is_public: false, cols: 3, rows: 3 })
+    .insert({ user_id: userId, name, is_public: false, cols, rows })
     .select('id, is_public')
     .single()
   if (!error) return { fichario: data, isNew: true }
 
-  // Outra aba pode ter criado ao mesmo tempo: usa a que já existe
-  const retry = await findOldest(userId)
+  // Outra aba pode ter criado ao mesmo tempo (o índice único barra a segunda): usa a que já existe
+  const retry = await findOldest(userId, name)
   if (retry.fichario) return { fichario: retry.fichario, isNew: false }
   return { error: error.message }
 }

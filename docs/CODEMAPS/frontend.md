@@ -13,12 +13,16 @@
   /ficharios                 FichariosPage     "Meus" + "Explorar" (públicos)
   /ficharios/new             NewFicharioPage   nome, colunas × linhas (fixo), visibilidade
   /perfil                    ProfilePage       nome e avatar
+  /excesso                   ExcessoPage       cria/abre __excesso__ e renderiza FicharioDetailPage
 ```
+Todas as rotas ficam dentro de `AppShell` (h-dvh): `TopNav` no topo (Pokédex · Fichários · Excesso · busca · avatar · tema · sair, só com sessão) e `<main>` rolável abaixo.
 
 ## Páginas → componentes
 ```
-GalleryPage        → Binder, FilterPanel, PokemonCard, CardSearch, UserAvatar
-MobileGalleryPage  → Binder, FilterPanel, PokemonCard, CardSearch, CameraScanner
+GalleryPage        → Binder, FilterPanel, PokemonCard
+MobileGalleryPage  → Binder, FilterPanel, PokemonCard, CameraScanner
+TopNav             → CardSearch, UserAvatar, ThemeToggle
+ExcessoPage        → FicharioDetailPage (id do __excesso__)
 FicharioDetailPage → Binder, SlotModal (interno), CameraScanner
 PokemonDetailPage  → CardList, CardForm
 ```

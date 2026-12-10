@@ -2,16 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
-import ThemeToggle from '../components/ThemeToggle'
-import UserAvatar from '../components/UserAvatar'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
-import CardSearch from '../components/CardSearch'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { getOrCreatePokedexExtra } from '../lib/ficharios'
+import { getOrCreateInternal, POKEDEX_EXTRA } from '../lib/ficharios'
 import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentBox } from '../components/Binder'
 
 const EXTRA_COLS = 3
@@ -123,7 +120,7 @@ export default function GalleryPage() {
   useEffect(() => {
     const LEGACY_KEY = `pokedex-folhas-${session.user.id}`
     async function initExtra() {
-      const { fichario: fich, isNew, error } = await getOrCreatePokedexExtra(session.user.id)
+      const { fichario: fich, isNew, error } = await getOrCreateInternal(session.user.id, POKEDEX_EXTRA)
       if (error || !fich) { console.warn('Não foi possível carregar a Pokédex:', error); return }
       setExtraFicharioId(fich.id)
       setExtraIsPublic(fich.is_public ?? false)
@@ -318,7 +315,7 @@ export default function GalleryPage() {
   )
 
   return (
-    <div className="h-screen overflow-hidden flex flex-col bg-por-do-sol">
+    <div className="h-full overflow-hidden flex flex-col bg-por-do-sol">
       <header className="shrink-0 superficie-vidro shadow-sm backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate('/ficharios?mode=pc')} className="text-gray-400 hover:text-gray-600 transition-colors text-sm dark:text-gray-500 dark:hover:text-gray-300">← Voltar</button>
@@ -342,10 +339,6 @@ export default function GalleryPage() {
               )}
             </>
           )}
-          <CardSearch variant="header" />
-          <UserAvatar />
-          <button onClick={async () => { await supabase.auth.signOut(); navigate('/login') }} className="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors dark:text-gray-400 dark:hover:text-red-400">Sair</button>
-          <ThemeToggle size="sm" />
         </div>
       </header>
 

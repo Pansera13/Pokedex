@@ -1,31 +1,14 @@
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
-import ThemeToggle from '../components/ThemeToggle'
-import UserAvatar from '../components/UserAvatar'
 
 export default function HomePage() {
   const navigate = useNavigate()
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut()
-    navigate('/login')
-  }
 
   return (
-    <div className="min-h-screen bg-por-do-sol flex flex-col">
+    <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Pokédex TCG</h1>
-          <div className="ml-auto flex items-center gap-2">
-            <UserAvatar />
-            <button
-              onClick={handleSignOut}
-              className="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors dark:text-gray-400 dark:hover:text-red-400"
-            >
-              Sair
-            </button>
-            <ThemeToggle size="sm" />
-          </div>
         </div>
       </header>
 

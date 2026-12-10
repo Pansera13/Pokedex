@@ -2,7 +2,6 @@ import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
-import ThemeToggle from '../components/ThemeToggle'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
@@ -85,7 +84,7 @@ export default function ProfilePage() {
   const initial = (profile?.display_name ?? name).charAt(0).toUpperCase() || '?'
 
   return (
-    <div className="min-h-screen bg-por-do-sol flex flex-col">
+    <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate(-1)} className="text-gray-400 hover:text-gray-600 transition-colors dark:text-gray-500 dark:hover:text-gray-300">
@@ -93,7 +92,6 @@ export default function ProfilePage() {
           </button>
           <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Meu Perfil</h1>
           <div className="ml-auto">
-            <ThemeToggle size="sm" />
           </div>
         </div>
       </header>

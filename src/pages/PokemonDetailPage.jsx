@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
-import ThemeToggle from '../components/ThemeToggle'
 import CardList from '../components/CardList'
 import CardForm from '../components/CardForm'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -111,14 +110,14 @@ export default function PokemonDetailPage() {
 
   if (!pokemon) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-gray-400 bg-por-do-sol dark:text-gray-500">
+      <div className="min-h-full flex items-center justify-center text-gray-400 bg-por-do-sol dark:text-gray-500">
         Pokemon não encontrado.
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-por-do-sol">
+    <div className="min-h-full bg-por-do-sol">
       <header className="sticky top-0 z-20 superficie-vidro border-b border-gray-200 shadow-sm backdrop-blur-md dark:border-white/15">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
           <button
@@ -133,7 +132,6 @@ export default function PokemonDetailPage() {
               #{String(pokemon.id).padStart(4, '0')} · {pokemon.region}
             </span>
           </div>
-          <ThemeToggle size="sm" className="ml-auto" />
         </div>
       </header>
 

@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import ThemeToggle from '../components/ThemeToggle'
 import CameraScanner from '../components/CameraScanner'
 import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentBox } from '../components/Binder'
 import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
-import { deleteFichario } from '../lib/ficharios'
+import { deleteFichario, EXCESSO, INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
+import pokemonData from '../data/pokemon.json'
+import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
 import { findCardsByName, findCardsByNumber, parseCardNumber, getCardDetails, fetchCardVariants } from '../lib/tcgdex'
 
 const CARD_RATIO = 88 / 63
 const HAS_CAMERA = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 const GAP = 8
+const MAX_QUANTITY = 99
+const pokemonById = new Map(pokemonData.map(p => [p.id, p.name]))
+const pokemonByName = new Map(pokemonData.map(p => [p.name.toLowerCase(), p.id]))
+// Opções do campo Pokémon do Excesso, montadas uma vez só
+const POKEMON_OPTIONS = pokemonData.map(p => <option key={p.id} value={p.name} />)
 const CARD_MAX_H = 211 // 5.59cm em px — proporção real da carta (63×88mm)
 
 const LANGUAGES = [
@@ -56,13 +62,15 @@ function validateRect(selected, cols) {
 }
 
 // ── Slot detail modal (mirrors CardForm) ─────────────────────────────────────
-function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave, onUnmerge, onClear }) {
+function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false, onClose, onSave, onUnmerge, onClear }) {
   const { session } = useAuth()
   const [imageUrl, setImageUrl] = useState(slot.image_url ?? '')
   const [collection, setCollection] = useState(slot.collection ?? '')
   const [language, setLanguage] = useState(slot.language ?? '')
   const [rarity, setRarity] = useState(slot.rarity ?? '')
   const [notes, setNotes] = useState(slot.notes ?? '')
+  const [quantity, setQuantity] = useState(String(slot.quantity ?? 1))
+  const [pokemonName, setPokemonName] = useState(pokemonById.get(slot.pokemon_id) ?? '')
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
@@ -108,6 +116,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
       if (details.language) setLanguage(details.language)
       if (details.rarity) setRarity(details.rarity)
       if (details.notes) setNotes(details.notes)
+      if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId))
       setShowTcg(false); setTcgText(''); setTcgResults([])
       setExpandedCard(null)
     } finally {
@@ -152,6 +161,24 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
     e.preventDefault()
     setSaving(true)
     setSaveError('')
+    const extra = {}
+    if (isExcess) {
+      const qty = Number(quantity)
+      if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QUANTITY) {
+        setSaving(false)
+        setSaveError(`A quantidade deve ser um número inteiro de 1 a ${MAX_QUANTITY}.`)
+        return
+      }
+      const typed = pokemonName.trim()
+      const pokemonId = typed ? pokemonByName.get(typed.toLowerCase()) : null
+      if (typed && !pokemonId) {
+        setSaving(false)
+        setSaveError('Escolha um Pokémon da lista ou deixe o campo em branco.')
+        return
+      }
+      extra.quantity = qty
+      extra.pokemon_id = pokemonId ?? null
+    }
     const err = await onSave(slotIdx, {
       ...slot,
       occupied: true,
@@ -160,6 +187,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
       language: language || null,
       rarity: rarity || null,
       notes: notes || null,
+      ...extra,
     })
     setSaving(false)
     if (err) { setSaveError(`Não foi possível salvar. ${err}`); return }
@@ -217,6 +245,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
                     if (details.language) setLanguage(details.language)
                     if (details.rarity) setRarity(details.rarity)
                     if (details.notes) setNotes(details.notes)
+                    if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId))
                     setShowCamera(false)
                   }}
                   onClose={() => setShowCamera(false)}
@@ -352,6 +381,33 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
             )}
           </div>
 
+          {isExcess && (
+            <div className="grid grid-cols-[1fr_auto] gap-3">
+              <div className="min-w-0">
+                <label htmlFor="slot-pokemon" className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Pokémon</label>
+                {isOwner ? (
+                  <>
+                    <input id="slot-pokemon" type="text" list="slot-pokemon-list" value={pokemonName} onChange={e => setPokemonName(e.target.value)}
+                      placeholder="Nome do Pokémon (opcional)"
+                      className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
+                    <datalist id="slot-pokemon-list">{POKEMON_OPTIONS}</datalist>
+                  </>
+                ) : (
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{pokemonById.get(slot.pokemon_id) ?? '—'}</p>
+                )}
+              </div>
+              <div>
+                <label htmlFor="slot-quantity" className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Quantidade</label>
+                {isOwner ? (
+                  <input id="slot-quantity" type="number" min="1" max={MAX_QUANTITY} value={quantity} onChange={e => setQuantity(e.target.value)} onWheel={e => e.target.blur()}
+                    className="w-20 border border-gray-200 rounded-lg px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:focus:ring-violet-500/40" />
+                ) : (
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{slot.quantity ?? 1}</p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Notes */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Notas</label>
@@ -404,8 +460,9 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, onClose, onSave,
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-export default function FicharioDetailPage() {
-  const { id } = useParams()
+export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
+  const params = useParams()
+  const id = idProp ?? params.id
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const mode = searchParams.get('mode') || 'pc'
@@ -432,6 +489,13 @@ export default function FicharioDetailPage() {
   const [nameInput, setNameInput] = useState('')
 
   const isOwner = !!session?.user?.id && fichario?.user_id === session.user.id
+  const isInternal = isInternalName(fichario?.name)
+  const isExcess = fichario?.name === EXCESSO
+  const canRename = isOwner && !isInternal
+  const [ownerName, setOwnerName] = useState(null)
+  const displayName = !isInternal
+    ? fichario?.name
+    : (isExcess && !isOwner && ownerName) ? `Excesso de ${ownerName}` : (INTERNAL_LABELS[fichario?.name] ?? 'Fichário')
   const cols = fichario?.cols ?? 3
   const rows = fichario?.rows ?? 3
   const perView = isPC ? 2 : 1
@@ -468,9 +532,11 @@ export default function FicharioDetailPage() {
     // Esta rota é pública: sem esperar o login ser recuperado, o dono seria tratado como visitante
     // e o próprio fichário privado apareceria como "não encontrado" ao abrir pelo link ou recarregar
     if (authLoading) return
+    let cancelled = false // resposta de um fichário anterior não sobrescreve o atual
     setLoading(true)
     setNotFound(false)
     setLoadError('')
+    setOwnerName(null)
     async function load() {
       const { data: fich, error: fichErr } = await supabase
         .from('ficharios')
@@ -479,6 +545,7 @@ export default function FicharioDetailPage() {
         .maybeSingle()
       // Sem linha = não existe ou não é visível para quem está vendo; erro = falha de rede/servidor
       if (fichErr) throw fichErr
+      if (cancelled) return
       if (!fich || (!fich.is_public && fich.user_id !== session?.user?.id)) { setNotFound(true); return }
       const { data: fl, error: folhasErr } = await supabase
         .from('folhas')
@@ -486,18 +553,26 @@ export default function FicharioDetailPage() {
         .eq('fichario_id', id)
         .order('position', { ascending: true })
       if (folhasErr) throw folhasErr
+      if (cancelled) return
       setFichario(fich)
       setFolhas(fl || [])
+      // Nome do dono para visitantes logados ("Excesso de <nome>"); profiles só é legível por quem está logado
+      if (session?.user && fich.user_id !== session.user.id) {
+        const { data: prof } = await supabase.from('profiles').select('display_name').eq('id', fich.user_id).maybeSingle()
+        if (!cancelled) setOwnerName(prof?.display_name ?? null)
+      }
     }
     load()
-      .catch(err => setLoadError(err?.message ?? 'Falha de conexão.'))
-      .finally(() => setLoading(false))
+      .catch(err => { if (!cancelled) setLoadError(err?.message ?? 'Falha de conexão.') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [id, session?.user?.id, authLoading])
 
   const visibility = useFicharioVisibility({
     ficharioId: fichario?.id,
     isPublic: !!fichario?.is_public,
     onSaved: isPublic => setFichario(prev => ({ ...prev, is_public: isPublic })),
+    nome: isExcess ? 'seu Excesso' : 'este fichário',
   })
 
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -554,13 +629,35 @@ export default function FicharioDetailPage() {
       .select('id, position, slots')
       .single()
     setAddingFolha(false)
-    if (error || !data) { flash(`Não foi possível adicionar a folha. ${error?.message ?? ''}`); return }
+    if (error || !data) { flash(`Não foi possível adicionar a folha. ${error?.message ?? ''}`); return null }
     setFolhas(prev => {
       const next = [...prev, data]
       setCurrentPage(Math.ceil(next.length / perView))
       return next
     })
+    return data
   }
+
+  // Busca do menu no Excesso: a carta escolhida vai para o primeiro espaço vazio (cria folha se precisar)
+  // e o espaço abre já preenchido, para ajustar a quantidade e salvar
+  async function addCardToExcess(prefill) {
+    let fi = -1
+    let idx = -1
+    for (let f = 0; f < folhas.length && fi < 0; f++) {
+      const i = folhas[f].slots.findIndex(s => s && !s.occupied && !s.image_url)
+      if (i >= 0) { fi = f; idx = i }
+    }
+    if (fi < 0) {
+      const created = await handleAddFolha()
+      if (!created) return
+      fi = folhas.length
+      idx = 0
+    }
+    setCurrentPage(Math.floor(fi / perView) + 1)
+    setOpenSlot({ fi, idx, prefill })
+  }
+
+  useRegisterCardSearchTarget({ enabled: isExcess && isOwner, label: 'Excesso', onChoose: addCardToExcess })
 
   // Grava otimista e, se o banco recusar, volta a folha ao estado anterior. Devolve a mensagem de erro ou null.
   async function updateSlots(folha, newSlots) {
@@ -676,24 +773,34 @@ export default function FicharioDetailPage() {
   }
 
   if (loading) return (
-    <div className="min-h-screen flex items-center justify-center text-gray-400 text-sm bg-por-do-sol dark:text-gray-500">Carregando…</div>
+    <div className="min-h-full flex items-center justify-center text-gray-400 text-sm bg-por-do-sol dark:text-gray-500">Carregando…</div>
   )
   if (loadError) return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-por-do-sol p-4 text-center">
+    <div className="min-h-full flex flex-col items-center justify-center gap-4 bg-por-do-sol p-4 text-center">
       <p className="text-gray-600 dark:text-gray-300">Não foi possível carregar o fichário. Verifique sua conexão.</p>
       <p className="text-xs text-gray-400 dark:text-gray-500">{loadError}</p>
       <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-violet-600 text-white font-semibold dark:bg-violet-500">Tentar de novo</button>
     </div>
   )
   if (notFound) return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-por-do-sol">
+    <div className="min-h-full flex flex-col items-center justify-center gap-4 bg-por-do-sol">
       <p className="text-gray-500 dark:text-gray-400">Fichário não encontrado.</p>
       <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-violet-600 font-semibold dark:text-violet-400">← Voltar</button>
     </div>
   )
 
   const openFolha = openSlot ? folhas[openSlot.fi] : null
-  const openSlotData = openFolha ? openFolha.slots[openSlot.idx] : null
+  const baseSlot = openFolha ? openFolha.slots[openSlot.idx] : null
+  // Carta vinda da busca do menu: abre o espaço preenchido (só é gravado ao salvar)
+  const openSlotData = baseSlot && openSlot.prefill ? {
+    ...baseSlot,
+    image_url: openSlot.prefill.image_url ?? null,
+    collection: openSlot.prefill.collection ?? null,
+    language: openSlot.prefill.language ?? null,
+    rarity: openSlot.prefill.rarity ?? null,
+    notes: openSlot.prefill.notes ?? null,
+    pokemon_id: openSlot.prefill.pokemonId ?? null,
+  } : baseSlot
 
   // ── Reusable sub-elements ─────────────────────────────────────────────────
 
@@ -787,6 +894,12 @@ export default function FicharioDetailPage() {
                 ) : (
                   <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-black/5 dark:border-white/5'}`} />
                 )}
+                {isExcess && (slot.quantity ?? 1) > 1 && (
+                  <span className="absolute bottom-1 right-1 min-w-6 px-1.5 py-0.5 rounded-full bg-violet-600 text-white text-xs font-bold leading-none shadow dark:bg-violet-500">
+                    <span aria-hidden="true">×{slot.quantity}</span>
+                    <span className="sr-only">{slot.quantity} cópias</span>
+                  </span>
+                )}
                 {isSelected && (
                   <span className="absolute inset-0 bg-violet-500/20 flex items-center justify-center">
                     <span className="w-6 h-6 bg-violet-600 rounded-full text-white text-xs flex items-center justify-center font-bold dark:bg-violet-500">✓</span>
@@ -837,7 +950,7 @@ export default function FicharioDetailPage() {
 
   // ── PC layout ─────────────────────────────────────────────────────────────
   if (isPC) return (
-    <div className="h-screen overflow-hidden flex flex-col bg-por-do-sol">
+    <div className="h-full overflow-hidden flex flex-col bg-por-do-sol">
       <header className="shrink-0 superficie-vidro shadow-sm backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors text-sm dark:text-gray-500 dark:hover:text-gray-300">← Voltar</button>
@@ -852,17 +965,17 @@ export default function FicharioDetailPage() {
             />
           ) : (
             <h1
-              className={`text-xl font-bold text-gray-900 dark:text-gray-100 ${isOwner ? 'cursor-pointer hover:text-violet-600 dark:hover:text-violet-400' : ''}`}
-              onClick={isOwner ? startRename : undefined}
-              title={isOwner ? 'Clique para renomear' : undefined}
+              className={`text-xl font-bold text-gray-900 dark:text-gray-100 ${canRename ? 'cursor-pointer hover:text-violet-600 dark:hover:text-violet-400' : ''}`}
+              onClick={canRename ? startRename : undefined}
+              title={canRename ? 'Clique para renomear' : undefined}
             >
-              {fichario.name}
+              {displayName}
             </h1>
           )}
           {isOwner
             ? <>
                 <button onClick={visibility.request} className="ml-auto text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">{fichario.is_public ? '🌐 Público' : '🔒 Privado'}</button>
-                <button onClick={() => { setDeleteFicharioError(''); setConfirmDelete(true) }} className="text-xs px-3 py-1 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors dark:border-red-400/40 dark:text-red-400 dark:hover:bg-red-500/10">Excluir fichário</button>
+                {!isInternal && <button onClick={() => { setDeleteFicharioError(''); setConfirmDelete(true) }} className="text-xs px-3 py-1 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors dark:border-red-400/40 dark:text-red-400 dark:hover:bg-red-500/10">Excluir fichário</button>}
               </>
             : <span className="ml-auto text-xs text-gray-400 dark:text-gray-500">Somente leitura</span>
           }
@@ -871,7 +984,6 @@ export default function FicharioDetailPage() {
               {copied ? '✓ Copiado!' : 'Copiar link'}
             </button>
           )}
-          <ThemeToggle size="sm" />
         </div>
       </header>
 
@@ -904,7 +1016,7 @@ export default function FicharioDetailPage() {
         open={confirmDelete}
         danger
         title="Excluir este fichário?"
-        message={`"${fichario.name}" e todas as ${folhas.length} folha(s), com as imagens enviadas, serão apagados. Isso não pode ser desfeito.`}
+        message={`"${displayName}" e todas as ${folhas.length} folha(s), com as imagens enviadas, serão apagados. Isso não pode ser desfeito.`}
         confirmLabel="Excluir fichário"
         busy={deletingFichario}
         busyLabel="Excluindo…"
@@ -919,6 +1031,7 @@ export default function FicharioDetailPage() {
           folha={openFolha}
           ficharioId={id}
           isOwner={isOwner}
+          isExcess={isExcess}
           onClose={() => setOpenSlot(null)}
           onSave={(idx, data) => handleSaveSlot(openSlot.fi, idx, data)}
           onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}
@@ -930,7 +1043,7 @@ export default function FicharioDetailPage() {
 
   // ── Mobile layout ─────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-por-do-sol flex flex-col">
+    <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
@@ -945,17 +1058,17 @@ export default function FicharioDetailPage() {
             />
           ) : (
             <h1
-              className={`text-lg font-bold text-gray-900 flex-1 text-center truncate dark:text-gray-100 ${isOwner ? 'cursor-pointer' : ''}`}
-              onClick={isOwner ? startRename : undefined}
-              title={isOwner ? 'Toque para renomear' : undefined}
+              className={`text-lg font-bold text-gray-900 flex-1 text-center truncate dark:text-gray-100 ${canRename ? 'cursor-pointer' : ''}`}
+              onClick={canRename ? startRename : undefined}
+              title={canRename ? 'Toque para renomear' : undefined}
             >
-              {fichario.name}
+              {displayName}
             </h1>
           )}
           {isOwner
             ? <>
                 <button onClick={visibility.request} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 dark:border-white/15 dark:bg-white/5 dark:text-gray-300">{fichario.is_public ? '🌐' : '🔒'}</button>
-                <button onClick={() => { setDeleteFicharioError(''); setConfirmDelete(true) }} title="Excluir fichário" aria-label="Excluir fichário" className="shrink-0 text-xs px-2 py-1 rounded-lg border border-red-200 text-red-500 dark:border-red-400/40 dark:text-red-400">🗑️</button>
+                {!isInternal && <button onClick={() => { setDeleteFicharioError(''); setConfirmDelete(true) }} title="Excluir fichário" aria-label="Excluir fichário" className="shrink-0 text-xs px-2 py-1 rounded-lg border border-red-200 text-red-500 dark:border-red-400/40 dark:text-red-400">🗑️</button>}
               </>
             : <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">Leitura</span>
           }
@@ -964,7 +1077,6 @@ export default function FicharioDetailPage() {
               {copied ? '✓' : '🔗'}
             </button>
           )}
-          <ThemeToggle size="sm" />
         </div>
         <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>
@@ -994,7 +1106,7 @@ export default function FicharioDetailPage() {
         open={confirmDelete}
         danger
         title="Excluir este fichário?"
-        message={`"${fichario.name}" e todas as ${folhas.length} folha(s), com as imagens enviadas, serão apagados. Isso não pode ser desfeito.`}
+        message={`"${displayName}" e todas as ${folhas.length} folha(s), com as imagens enviadas, serão apagados. Isso não pode ser desfeito.`}
         confirmLabel="Excluir fichário"
         busy={deletingFichario}
         busyLabel="Excluindo…"
@@ -1009,6 +1121,7 @@ export default function FicharioDetailPage() {
           folha={openFolha}
           ficharioId={id}
           isOwner={isOwner}
+          isExcess={isExcess}
           onClose={() => setOpenSlot(null)}
           onSave={(idx, data) => handleSaveSlot(openSlot.fi, idx, data)}
           onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}

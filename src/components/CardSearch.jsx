@@ -26,7 +26,8 @@ function CardName({ name, search }) {
 }
 
 // variant="floating": botão redondo no canto (celular) · variant="header": botão pequeno no cabeçalho (PC)
-export default function CardSearch({ variant = 'floating' }) {
+// target (opcional): { label, onChoose(prefill) } — substitui a ida para o cadastro da Pokédex
+export default function CardSearch({ variant = 'floating', target = null }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
@@ -73,6 +74,12 @@ export default function CardSearch({ variant = 'floating' }) {
     setNotice('')
     try {
       const prefill = await getCardDetails(variantCard)
+      // A tela atual pode definir outro destino (ex.: o Excesso recebe a carta, mesmo sem ser de Pokémon)
+      if (target) {
+        setOpen(false)
+        await target.onChoose(prefill)
+        return
+      }
       if (!prefill.pokemonId) {
         setNotice(`${variantCard.name} não é uma carta de Pokémon, então não entra na Pokédex.`)
         return

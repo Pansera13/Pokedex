@@ -2,16 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
-import ThemeToggle from '../components/ThemeToggle'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
-import CardSearch from '../components/CardSearch'
 import CameraScanner from '../components/CameraScanner'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { getOrCreatePokedexExtra } from '../lib/ficharios'
+import { getOrCreateInternal, POKEDEX_EXTRA } from '../lib/ficharios'
 import Binder, { BinderPage, EmptyPocket, binderChromeW, contentBox } from '../components/Binder'
 
 const HAS_CAMERA = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
@@ -123,7 +121,7 @@ export default function MobileGalleryPage() {
   useEffect(() => {
     const LEGACY_KEY = `pokedex-folhas-${session.user.id}`
     async function initExtra() {
-      const { fichario: fich, isNew, error } = await getOrCreatePokedexExtra(session.user.id)
+      const { fichario: fich, isNew, error } = await getOrCreateInternal(session.user.id, POKEDEX_EXTRA)
       if (error || !fich) { console.warn('Não foi possível carregar a Pokédex:', error); return }
       setExtraFicharioId(fich.id)
       setExtraIsPublic(fich.is_public ?? false)
@@ -306,7 +304,7 @@ export default function MobileGalleryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-por-do-sol flex flex-col">
+    <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
         <div className="px-4 py-3 flex items-center gap-3">
           <button onClick={() => navigate('/ficharios?mode=mobile')} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
@@ -333,7 +331,6 @@ export default function MobileGalleryPage() {
           <button onClick={() => setShowFilters(v => !v)} className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${showFilters ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500' : 'text-gray-600 border-gray-300 hover:bg-gray-100 dark:text-gray-300 dark:border-white/20 dark:hover:bg-white/10'}`}>
             Filtros {hasActiveFilters ? '●' : ''}
           </button>
-          <ThemeToggle size="sm" />
         </div>
 
         {showFilters && (
@@ -414,7 +411,6 @@ export default function MobileGalleryPage() {
           📷
         </button>
       )}
-      <CardSearch />
       {showScanner && (
         <CameraScanner
           onCardScanned={handleCardScanned}
