@@ -1,5 +1,8 @@
-import { useState, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useRef, useEffect } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
+import { getProfileSettings, profileLink } from '../lib/profile'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import CollectionValue from '../components/CollectionValue'
@@ -22,6 +25,38 @@ export default function ProfilePage() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [previewUrl, setPreviewUrl] = useState(profile?.avatarSignedUrl ?? null)
   const fileInputRef = useRef(null)
+
+  // Perfil público (/u/:id): a linha é criada privada na 1ª visita
+  const userId = session?.user?.id
+  const [shareSettings, setShareSettings] = useState(null)
+  const [shareError, setShareError] = useState('')
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    getProfileSettings(userId, true).then(({ settings, error }) => {
+      if (cancelled) return
+      if (error) setShareError(`Não foi possível carregar o compartilhamento. ${error}`)
+      else setShareSettings(settings)
+    })
+    return () => { cancelled = true }
+  }, [userId])
+  const shareVisibility = useFicharioVisibility({
+    ficharioId: shareSettings?.id,
+    isPublic: !!shareSettings?.is_public,
+    onSaved: isPublic => setShareSettings(prev => ({ ...prev, is_public: isPublic })),
+    nome: 'seu perfil',
+    table: 'profile_settings',
+  })
+  async function copyProfileLink() {
+    try {
+      await navigator.clipboard.writeText(profileLink(userId))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setShareError('Não foi possível copiar. Abra "Ver meu perfil público" e copie o endereço da barra.')
+    }
+  }
 
   async function handleSaveName() {
     if (!name.trim()) {
@@ -157,6 +192,33 @@ export default function ProfilePage() {
         <div className="w-full rounded-xl bg-gray-100 dark:bg-white/5 px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
           Email e senha não podem ser alterados por aqui.
         </div>
+
+        {/* Compartilhar perfil */}
+        <section aria-labelledby="compartilhar-perfil" className="w-full flex flex-col gap-2 rounded-xl card-por-do-sol px-4 py-3">
+          <h2 id="compartilhar-perfil" className="text-sm font-medium text-gray-700 dark:text-gray-300">Compartilhar perfil</h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Público: qualquer pessoa com o link vê sua Pokédex, valor, estatísticas e conquistas, além dos fichários e decks que já são públicos.
+          </p>
+          {shareSettings && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={shareVisibility.request}
+                className={`text-sm px-3 py-1.5 rounded-lg border transition-colors ${shareSettings.is_public
+                  ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-400/40 dark:text-emerald-300 dark:hover:bg-emerald-500/10'
+                  : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10'}`}>
+                {shareSettings.is_public ? '🌐 Público' : '🔒 Privado'}
+              </button>
+              {shareSettings.is_public && (
+                <button type="button" onClick={copyProfileLink}
+                  className="text-sm px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10">
+                  {copied ? '✓ Link copiado' : '🔗 Copiar link'}
+                </button>
+              )}
+              <Link to={`/u/${userId}`} className="text-sm text-violet-600 hover:underline dark:text-violet-400">Ver meu perfil público →</Link>
+            </div>
+          )}
+          {shareError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{shareError}</p>}
+        </section>
+        <ConfirmDialog {...shareVisibility.dialogProps} />
 
       </div>
 
