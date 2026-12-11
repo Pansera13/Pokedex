@@ -3,10 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import CollectionValue from '../components/CollectionValue'
+import CollectionStats from '../components/CollectionStats'
+import Achievements from '../components/Achievements'
+import { useCollection } from '../hooks/useCollection'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
   const { session, profile, setProfile } = useAuth()
+  // Uma carga só da coleção para valor, estatísticas e medalhas
+  const collection = useCollection(session?.user?.id)
 
   const [name, setName] = useState(profile?.display_name ?? '')
   const [nameError, setNameError] = useState('')
@@ -148,14 +153,20 @@ export default function ProfilePage() {
           </button>
         </div>
 
-        {session?.user?.id && <CollectionValue userId={session.user.id} />}
-
         {/* Info: campos bloqueados */}
         <div className="w-full rounded-xl bg-gray-100 dark:bg-white/5 px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
           Email e senha não podem ser alterados por aqui.
         </div>
 
       </div>
+
+      {session?.user?.id && (
+        <div className="w-full max-w-3xl mx-auto px-6 pb-10 flex flex-col gap-8">
+          <CollectionValue collection={collection} />
+          <CollectionStats collection={collection} />
+          <Achievements collection={collection} />
+        </div>
+      )}
     </div>
   )
 }

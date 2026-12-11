@@ -14,7 +14,7 @@
   /pokemon/:id               PokemonDetailPage cartas de um Pokémon (CRUD em `cards`)
   /ficharios                 FichariosPage     "Meus" + "Explorar" (públicos)
   /ficharios/new             NewFicharioPage   nome, colunas × linhas (fixo), visibilidade
-  /perfil                    ProfilePage       nome, avatar, valor da coleção + top 10
+  /perfil                    ProfilePage       nome, avatar, valor + top 10, estatísticas, medalhas
   /excesso                   ExcessoPage       cria/abre __excesso__ e renderiza FicharioDetailPage
   /decks                     DecksPage         deckboxes do usuário
   /desejos                   WishlistPage      minha lista de desejos
@@ -39,6 +39,12 @@ src/components/Binder.jsx visual de fichário: Binder, BinderPage, EmptyPocket, 
 src/components/CameraScanner.jsx (~340) câmera + tesseract.js → TCGdex (helpers de OCR vêm de lib/cardOcr.js)
 src/pages/WishlistPage.jsx /desejos (dono) e /desejos/:userId (pública): falta/conseguidas, observação, visibilidade
 src/lib/wishlist.js listWishlist, getWishlistSettings, addToWishlist (evento wishlist:changed), removeFromWishlist, setObtained, updateNote
+src/hooks/useCollection.js carga única da coleção (cards + espaços de fichários) para o perfil
+src/lib/stats.js pokedexProgress (coleção toda, por região), countBy, cardsPerMonth
+src/lib/sets.js tamanho oficial dos sets na TCGdex (cache 7 dias) + setProgress
+src/lib/achievements.js regras das medalhas (Pokédex %, regiões, coleções completas, cartas por mês)
+src/lib/cardLabels.js LANGUAGES e RARITIES (rótulos pt-BR)
+src/components/CollectionStats.jsx e Achievements.jsx seções do perfil
 src/components/CollectionValue.jsx valor total da coleção + top 10 (ProfilePage)
 src/lib/cardOcr.js recognizeCard(file): OCR da foto enviada → candidatos TCGdex (CardForm e SlotModal preenchem os campos)
 src/lib/prices.js getRates, getCardPrices (cache card_prices 24 h), unitValue, totalValue, formatBRL

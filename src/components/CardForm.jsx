@@ -5,23 +5,8 @@ import CardZoomViewer from './CardZoomViewer'
 import { recognizeCard } from '../lib/cardOcr'
 import { getCardDetails } from '../lib/tcgdex'
 import { getCardPrices, getRates, marketBrl, formatBRL } from '../lib/prices'
+import { LANGUAGES, RARITIES } from '../lib/cardLabels'
 
-const LANGUAGES = [
-  { value: 'JA', label: 'Japonês' },
-  { value: 'PT_BR', label: 'PT-BR' },
-  { value: 'KO', label: 'Coreano' },
-  { value: 'EN', label: 'Inglês' },
-  { value: 'OTHER', label: 'Outro' },
-]
-
-const RARITIES = [
-  { value: 'COMMON', label: 'Comum' },
-  { value: 'UNCOMMON', label: 'Incomum' },
-  { value: 'RARE', label: 'Rara' },
-  { value: 'HOLO_RARE', label: 'Rara Holo' },
-  { value: 'ULTRA_RARE', label: 'Ultra Rara' },
-  { value: 'SECRET_RARE', label: 'Rara Secreta' },
-]
 
 export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
   const { session } = useAuth()

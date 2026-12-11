@@ -13,6 +13,7 @@ import { deleteFichario, EXCESSO, INTERNAL_LABELS, isInternalName } from '../lib
 import pokemonData from '../data/pokemon.json'
 import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
 import { findCardsByName, findCardsByNumber, parseCardNumber, getCardDetails, fetchCardVariants } from '../lib/tcgdex'
+import { LANGUAGES, RARITIES } from '../lib/cardLabels'
 
 const CARD_RATIO = 88 / 63
 const HAS_CAMERA = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
@@ -24,22 +25,6 @@ const pokemonByName = new Map(pokemonData.map(p => [p.name.toLowerCase(), p.id])
 const POKEMON_OPTIONS = pokemonData.map(p => <option key={p.id} value={p.name} />)
 const CARD_MAX_H = 211 // 5.59cm em px — proporção real da carta (63×88mm)
 
-const LANGUAGES = [
-  { value: 'JA', label: 'Japonês' },
-  { value: 'PT_BR', label: 'PT-BR' },
-  { value: 'KO', label: 'Coreano' },
-  { value: 'EN', label: 'Inglês' },
-  { value: 'OTHER', label: 'Outro' },
-]
-
-const RARITIES = [
-  { value: 'COMMON', label: 'Comum' },
-  { value: 'UNCOMMON', label: 'Incomum' },
-  { value: 'RARE', label: 'Rara' },
-  { value: 'HOLO_RARE', label: 'Rara Holo' },
-  { value: 'ULTRA_RARE', label: 'Ultra Rara' },
-  { value: 'SECRET_RARE', label: 'Rara Secreta' },
-]
 
 function makeSlot() {
   return { occupied: false, colspan: 1, rowspan: 1, image_url: null, collection: null, language: null, rarity: null, notes: null }

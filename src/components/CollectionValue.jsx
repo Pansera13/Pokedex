@@ -1,55 +1,24 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
-import { getCardPrices, getRates, unitValue, formatBRL, safeQuantity } from '../lib/prices'
-import { INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
+import { getCardPrices, getRates, unitValue, formatBRL } from '../lib/prices'
 import { cardThumb } from '../lib/images'
-import pokemonData from '../data/pokemon.json'
 
 const TOP = 10
-const pokemonName = id => pokemonData.find(p => p.id === id)?.name
 
-// Junta as cartas da Pokédex e os espaços de todos os fichários do usuário num formato só
-async function loadItems(userId) {
-  const [cardsRes, fichRes] = await Promise.all([
-    supabase.from('cards').select('id, pokemon_id, image_url, collection, tcgdex_id, manual_value_brl').eq('user_id', userId),
-    supabase.from('ficharios').select('id, name').eq('user_id', userId),
-  ])
-  if (cardsRes.error) throw cardsRes.error
-  if (fichRes.error) throw fichRes.error
-
-  const items = cardsRes.data.map(c => ({
-    key: `c:${c.id}`, label: pokemonName(c.pokemon_id) ?? 'Carta', where: 'Pokédex', image_url: c.image_url,
-    collection: c.collection, tcgdex_id: c.tcgdex_id, manual_value_brl: c.manual_value_brl, quantity: 1,
-  }))
-
-  const fichNames = new Map(fichRes.data.map(f => [f.id, isInternalName(f.name) ? (INTERNAL_LABELS[f.name] ?? 'Fichário') : f.name]))
-  if (fichNames.size) {
-    const { data: folhas, error } = await supabase.from('folhas').select('id, fichario_id, slots').in('fichario_id', [...fichNames.keys()])
-    if (error) throw error
-    for (const folha of folhas) {
-      (folha.slots ?? []).forEach((sl, i) => {
-        if (!sl || (!sl.tcgdex_id && sl.manual_value_brl == null)) return
-        items.push({
-          key: `f:${folha.id}:${i}`, label: pokemonName(sl.pokemon_id) ?? sl.collection ?? 'Carta',
-          where: fichNames.get(folha.fichario_id), image_url: sl.image_url, collection: sl.collection,
-          tcgdex_id: sl.tcgdex_id, manual_value_brl: sl.manual_value_brl, quantity: safeQuantity(sl.quantity),
-        })
-      })
-    }
-  }
-  return items
-}
-
-// Valor total da coleção (Pokédex + fichários + Excesso) e as cartas mais valiosas
-export default function CollectionValue({ userId }) {
+// Valor total da coleção (Pokédex + fichários + Excesso) e as cartas mais valiosas.
+// collection: resultado de useCollection (carregado uma vez no perfil)
+export default function CollectionValue({ collection }) {
   const [state, setState] = useState({ status: 'loading' })
 
   useEffect(() => {
-    if (!userId) return
+    if (collection.status !== 'ok') {
+      setState(collection.status === 'error' ? { status: 'error', message: collection.message } : { status: 'loading' })
+      return
+    }
+    // Entram todas as cartas da Pokédex (as sem preço contam como "sem preço") e os espaços com id ou valor manual
+    const items = collection.items.filter(i => i.source === 'pokedex' || i.tcgdex_id || i.manual_value_brl != null)
     let cancelled = false
     ;(async () => {
       try {
-        const items = await loadItems(userId)
         const [map, rates] = await Promise.all([getCardPrices(items.map(i => i.tcgdex_id)), getRates()])
         const valued = items.map(i => ({ ...i, value: unitValue(i, map, rates) }))
         const priced = valued.filter(i => i.value != null)
@@ -62,7 +31,7 @@ export default function CollectionValue({ userId }) {
       }
     })()
     return () => { cancelled = true }
-  }, [userId])
+  }, [collection])
 
   return (
     <section className="w-full flex flex-col gap-3" aria-labelledby="valor-colecao">
