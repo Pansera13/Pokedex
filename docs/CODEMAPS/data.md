@@ -35,7 +35,7 @@ null = célula coberta por um espaço mesclado (o mestre fica no canto superior 
   (apaga o fichário, folhas saem por ON DELETE CASCADE, imagens de slot-images só depois).
 - Valor de carta (lib/prices.js): `manual_value_brl` tem prioridade; senão preço de mercado da TCGdex
   (Cardmarket trend em € ou TCGPlayer market em US$) convertido para R$. `card_prices`: select para todos,
-  insert/update só logado. Checks de faixa/formato e trigger card_prices_guard (updated_at do servidor, 1 regravação a cada ~23 h): docs/sql/harden_card_prices.sql.
+  gravação feita pela Edge Function card-prices (supabase/functions/card-prices); tirar insert/update dos usuários: docs/sql/card_prices_server_only.sql. Checks de faixa/formato e trigger card_prices_guard (updated_at do servidor, 1 regravação a cada ~23 h): docs/sql/harden_card_prices.sql.
 - "Explorar" faz join `profiles!inner(display_name)` em fichários públicos.
 
 ## Storage

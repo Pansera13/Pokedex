@@ -8,7 +8,7 @@ const SETS_SHOWN = 6 // coleções em andamento mostradas (as completas aparecem
 
 function Medal({ m }) {
   return (
-    <li className={`min-w-0 rounded-xl px-3 py-2.5 flex items-center gap-3 border ${m.done
+    <li className={`relative min-w-0 rounded-xl px-3 py-2.5 flex items-center gap-3 border ${m.done
       ? 'bg-amber-50 border-amber-300 dark:bg-amber-500/10 dark:border-amber-400/40'
       : 'bg-white/50 border-gray-200 dark:bg-white/5 dark:border-white/10'}`}>
       <span className={`text-2xl shrink-0 ${m.done ? '' : 'grayscale opacity-40'}`} aria-hidden="true">{m.icon}</span>

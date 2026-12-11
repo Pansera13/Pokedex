@@ -13,14 +13,26 @@ const CARTA_W = 104
 const CARTA_H = Math.round(CARTA_W * 88 / 63)
 
 // Face posicionada pelo centro da caixa
-function Face({ w, h, transform, className = '', children }) {
+function Face({ w, h, transform, className = '', style, children }) {
   return (
     <div
       className={`absolute rounded-[6px] [backface-visibility:visible] ${className}`}
-      style={{ width: w, height: h, left: -w / 2, top: -h / 2, transform }}
+      style={{ width: w, height: h, left: -w / 2, top: -h / 2, transform, ...style }}
     >
       {children}
     </div>
+  )
+}
+
+// Com foto de capa: frente com a imagem; aba da tampa continua a mesma imagem (mesma escala, alinhada pelo topo)
+const photoFront = url => ({ backgroundImage: `url("${url}")`, backgroundSize: `${W}px ${H}px`, backgroundPosition: 'center' })
+const photoFlap = url => ({ backgroundImage: `url("${url}")`, backgroundSize: `${W}px ${H}px`, backgroundPosition: `${FOLGA}px 0`, backgroundRepeat: 'no-repeat', backgroundColor: '#111' })
+// Laterais, fundo e topo: a mesma foto desfocada e escurecida, imitando a estampa da frente
+function PhotoSide({ url, shade = 0.55 }) {
+  return (
+    <span className="absolute inset-0 overflow-hidden rounded-[6px]" aria-hidden="true">
+      <span className="absolute -inset-4 bg-cover bg-center" style={{ backgroundImage: `url("${url}")`, filter: `blur(10px) brightness(${shade}) saturate(1.25)` }} />
+    </span>
   )
 }
 
@@ -32,6 +44,7 @@ export default function Deckbox({ deck, cards, onOpen }) {
   const { total } = deckStats(cards)
   // Cartas do maço: a capa na frente, depois as demais com imagem
   const stack = [cover, ...cards.filter(c => c !== cover && c.image_url)].filter(c => c?.image_url).slice(0, STACK)
+  const photo = deck.cover_image_url || null
 
   return (
     <button
@@ -69,11 +82,11 @@ export default function Deckbox({ deck, cards, onOpen }) {
           ))}
 
           {/* Corpo */}
-          <Face w={W} h={H} transform={`translateZ(${D / 2}px)`} className="couro-deckbox" />
-          <Face w={W} h={H} transform={`rotateY(180deg) translateZ(${D / 2}px)`} className="couro-deckbox brightness-50" />
-          <Face w={D} h={H} transform={`rotateY(90deg) translateZ(${W / 2}px)`} className="couro-deckbox brightness-[0.6]" />
-          <Face w={D} h={H} transform={`rotateY(-90deg) translateZ(${W / 2}px)`} className="couro-deckbox brightness-50" />
-          <Face w={W} h={D} transform={`rotateX(-90deg) translateZ(${H / 2}px)`} className="couro-deckbox brightness-50" />
+          <Face w={W} h={H} transform={`translateZ(${D / 2}px)`} className="couro-deckbox" style={photo ? photoFront(photo) : undefined} />
+          <Face w={W} h={H} transform={`rotateY(180deg) translateZ(${D / 2}px)`} className={`couro-deckbox ${photo ? '' : 'brightness-50'}`}>{photo && <PhotoSide url={photo} shade={0.35} />}</Face>
+          <Face w={D} h={H} transform={`rotateY(90deg) translateZ(${W / 2}px)`} className={`couro-deckbox ${photo ? '' : 'brightness-[0.6]'}`}>{photo && <PhotoSide url={photo} shade={0.5} />}</Face>
+          <Face w={D} h={H} transform={`rotateY(-90deg) translateZ(${W / 2}px)`} className={`couro-deckbox ${photo ? '' : 'brightness-50'}`}>{photo && <PhotoSide url={photo} shade={0.4} />}</Face>
+          <Face w={W} h={D} transform={`rotateX(-90deg) translateZ(${H / 2}px)`} className={`couro-deckbox ${photo ? '' : 'brightness-50'}`}>{photo && <PhotoSide url={photo} shade={0.3} />}</Face>
 
           {/* Tampa: dobradiça na borda de cima, atrás. Abre girando para trás. */}
           <div
@@ -84,20 +97,20 @@ export default function Deckbox({ deck, cards, onOpen }) {
               {/* Topo */}
               <Face w={W + FOLGA * 2} h={D + FOLGA}
                 transform={`translate3d(0, -1px, ${(D + FOLGA) / 2}px) rotateX(90deg)`}
-                className="couro-deckbox brightness-110" />
+                className={`couro-deckbox ${photo ? '' : 'brightness-110'}`}>{photo && <PhotoSide url={photo} shade={0.6} />}</Face>
               {/* Aba da frente com a pokébola */}
               <Face w={W + FOLGA * 2} h={ABA}
                 transform={`translate3d(0, ${ABA / 2 - 1}px, ${D + FOLGA}px)`}
-                className="couro-deckbox">
-                <div className="pokebola-deckbox absolute left-1/2 bottom-2 w-12 h-12 -translate-x-1/2" />
+                className="couro-deckbox" style={photo ? photoFlap(photo) : undefined}>
+                {!photo && <div className="pokebola-deckbox absolute left-1/2 bottom-2 w-12 h-12 -translate-x-1/2" />}
               </Face>
               {/* Abas laterais */}
               <Face w={D + FOLGA} h={ABA}
                 transform={`translate3d(${W / 2 + FOLGA}px, ${ABA / 2 - 1}px, ${(D + FOLGA) / 2}px) rotateY(90deg)`}
-                className="couro-deckbox brightness-[0.6]" />
+                className={`couro-deckbox ${photo ? '' : 'brightness-[0.6]'}`}>{photo && <PhotoSide url={photo} shade={0.5} />}</Face>
               <Face w={D + FOLGA} h={ABA}
                 transform={`translate3d(${-(W / 2 + FOLGA)}px, ${ABA / 2 - 1}px, ${(D + FOLGA) / 2}px) rotateY(-90deg)`}
-                className="couro-deckbox brightness-50" />
+                className={`couro-deckbox ${photo ? '' : 'brightness-50'}`}>{photo && <PhotoSide url={photo} shade={0.4} />}</Face>
             </div>
           </div>
         </div>

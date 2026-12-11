@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
-import { safeQuantity } from '../lib/prices'
+import { safeQuantity, tcgdexRefOf } from '../lib/prices'
 import pokemonData from '../data/pokemon.json'
 
 const pokemonById = new Map(pokemonData.map(p => [p.id, p.name]))
@@ -15,9 +15,6 @@ for (const p of pokemonData) {
   if (p.name.includes(' ') && first.length >= 5 && !pokemonByName.has(normalize(first))) pokemonByName.set(normalize(first), p.id)
 }
 
-// Carta sem tcgdex_id salvo, mas com imagem oficial: ".../sv/sv03.5/166/high.webp" → "sv03.5-166"
-const TCGDEX_IMAGE = /^https:\/\/assets\.tcgdex\.net\/[a-z-]+\/[^/]+\/([A-Za-z0-9._-]+)\/([A-Za-z0-9]+)(?:\/|$)/
-export const tcgdexRefOf = item => item.tcgdex_id || (item.image_url?.match(TCGDEX_IMAGE)?.slice(1, 3).join('-') ?? null)
 
 // Pokémon de um espaço sem pokemon_id: observação no formato "Bulbasaur · 166/165"
 const pokemonFromNotes = notes => (notes ? pokemonByName.get(normalize(String(notes).split('·')[0])) ?? null : null)

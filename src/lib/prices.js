@@ -1,11 +1,9 @@
 import { supabase } from './supabase'
 
-const TCGDEX = 'https://api.tcgdex.net/v2/en/cards/'
 const RATES_KEY = 'pokedex-cambio'
 const DAY = 24 * 60 * 60 * 1000
-const MAX_PARALLEL = 6
 const MAX_IDS = 3000 // ids aceitos por chamada
-const MAX_FETCH = 150 // buscas na TCGdex por chamada; o resto fica para a próxima visita (já com cache)
+const MAX_FETCH = 150 // ids enviados ao servidor por chamada (limite da Edge Function); o resto fica para a próxima visita
 const CHUNK = 100 // ids por consulta/gravação no Supabase (evita URL gigante)
 const MAX_PRICE = 100000 // € / US$ / R$ acima disso é tratado como inválido
 const VALID_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/ // ex.: "sv06-130", "swsh12.5-153"
@@ -45,35 +43,23 @@ async function loadRates() {
   }
 }
 
-// ── Preço de mercado por carta da TCGdex, com cache de 24 h na tabela card_prices
-function pricingFrom(card) {
-  const cm = card?.pricing?.cardmarket
-  const tp = card?.pricing?.tcgplayer
-  const tpMarket = tp && Object.values(tp).find(v => v && typeof v === 'object' && v.marketPrice)?.marketPrice
-  return { eur_trend: validPrice(cm?.trend) ?? validPrice(cm?.avg), usd_market: validPrice(tpMarket) }
-}
-
-// updated_at vai junto (sem o trigger de docs/sql/harden_card_prices.sql o upsert não o atualizaria; com ele o banco usa a hora dele)
-async function fetchFromTcgdex(ids) {
-  const rows = []
-  const queue = [...ids]
-  async function worker() {
-    while (queue.length) {
-      const id = queue.shift()
-      try {
-        const r = await fetch(TCGDEX + encodeURIComponent(id))
-        // 404 = carta sem preço na TCGdex: grava vazio para não buscar de novo por 24 h
-        if (r.status === 404) { rows.push({ tcgdex_id: id, eur_trend: null, usd_market: null, updated_at: new Date().toISOString() }); continue }
-        if (!r.ok) continue
-        rows.push({ tcgdex_id: id, ...pricingFrom(await r.json()), updated_at: new Date().toISOString() })
-      } catch { /* sem rede: fica sem preço desta vez */ }
-    }
+// ── Preço de mercado por carta da TCGdex, com cache de 24 h na tabela card_prices.
+// Quem busca na TCGdex e grava no cache é a Edge Function card-prices (supabase/functions/card-prices),
+// no servidor: o navegador só lê a tabela e pede a atualização dos ids velhos.
+async function refreshOnServer(ids) {
+  const { data, error } = await supabase.functions.invoke('card-prices', { body: { ids } })
+  if (error) {
+    if (import.meta.env.DEV) console.warn('Preços não atualizados:', error.message)
+    return [] // fica com o que já estava no cache
   }
-  await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, ids.length) }, worker))
-  return rows
+  return Array.isArray(data?.rows) ? data.rows : []
 }
 
-// Devolve Map(tcgdex_id → { eur_trend, usd_market }). Busca na TCGdex só o que faltar ou tiver mais de 24 h.
+// Carta sem tcgdex_id salvo, mas com imagem oficial da TCGdex: ".../sv/sv03.5/166/high.webp" → "sv03.5-166"
+const TCGDEX_IMAGE = /^https:\/\/assets\.tcgdex\.net\/[a-z-]+\/[^/]+\/([A-Za-z0-9._-]+)\/([A-Za-z0-9]+)(?:\/|$)/
+export const tcgdexRefOf = item => item?.tcgdex_id || (item?.image_url?.match(TCGDEX_IMAGE)?.slice(1, 3).join('-') ?? null)
+
+// Devolve Map(tcgdex_id → { eur_trend, usd_market }). Pede ao servidor só o que faltar ou tiver mais de 24 h.
 export async function getCardPrices(tcgdexIds) {
   const ids = [...new Set(tcgdexIds.filter(isValidId))].slice(0, MAX_IDS)
   const map = new Map()
@@ -93,15 +79,7 @@ export async function getCardPrices(tcgdexIds) {
     return !(age >= 0 && age <= DAY)
   })
   if (stale.length) {
-    const fresh = await fetchFromTcgdex(stale.slice(0, MAX_FETCH))
-    for (const row of fresh) map.set(row.tcgdex_id, row)
-    // Cache compartilhado: só quem está logado grava (as regras do banco barram visitantes)
-    if (fresh.length) {
-      for (let i = 0; i < fresh.length; i += CHUNK) {
-        const { error } = await supabase.from('card_prices').upsert(fresh.slice(i, i + CHUNK))
-        if (error) { if (import.meta.env.DEV) console.warn('Cache de preços não gravado:', error.message); break }
-      }
-    }
+    for (const row of await refreshOnServer(stale.slice(0, MAX_FETCH))) map.set(row.tcgdex_id, row)
   }
   return map
 }

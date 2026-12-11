@@ -11,7 +11,7 @@ export default function AppShell() {
     <CardSearchTargetProvider>
       <div className="h-dvh flex flex-col bg-por-do-sol">
         {session && <TopNav />}
-        <main className="flex-1 min-h-0 overflow-auto">
+        <main className="relative flex-1 min-h-0 overflow-auto">
           <Outlet />
         </main>
       </div>

@@ -14,8 +14,11 @@ export default function CollectionValue({ collection }) {
       setState(collection.status === 'error' ? { status: 'error', message: collection.message } : { status: 'loading' })
       return
     }
-    // Entram todas as cartas da Pokédex (as sem preço contam como "sem preço") e os espaços com id ou valor manual
-    const items = collection.items.filter(i => i.source === 'pokedex' || i.tcgdex_id || i.manual_value_brl != null)
+    // Entram todas as cartas da Pokédex (as sem preço contam como "sem preço") e os espaços com id ou valor manual.
+    // Sem tcgdex_id salvo, usa o id lido da imagem oficial (tcgdex_ref)
+    const items = collection.items
+      .filter(i => i.source === 'pokedex' || i.tcgdex_ref || i.manual_value_brl != null)
+      .map(i => ({ ...i, tcgdex_id: i.tcgdex_ref }))
     let cancelled = false
     ;(async () => {
       try {

@@ -11,13 +11,19 @@ const highRes = url => url?.includes('assets.tcgdex.net') ? url.replace(/\/low\.
 
 // Visualizador em tela cheia para ver a carta de perto:
 // botões +/−, rodinha do mouse, pinça com dois dedos, arrastar para mover, duplo clique para ajustar.
-export default function CardZoomViewer({ src, alt = 'Carta', onClose }) {
+// onPrev/onNext (opcionais): botões ◀ ▶ e setas do teclado para trocar de carta; position: ex. "3 de 24"
+export default function CardZoomViewer({ src, alt = 'Carta', onClose, onPrev, onNext, position }) {
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false) // sem animação enquanto o dedo/mouse move a carta
   const pointers = useRef(new Map()) // pointerId → {x, y}
   const gesture = useRef(null) // { type: 'pan' | 'pinch', ... }
   const closeRef = useRef(null)
+  const nav = useRef({ onPrev, onNext })
+  useEffect(() => { nav.current = { onPrev, onNext } })
+
+  // Carta nova: volta ao tamanho normal
+  useEffect(() => { setScale(1); setOffset({ x: 0, y: 0 }) }, [src])
 
   const zoomBy = factor => setScale(prev => {
     const s = clamp(prev * factor, MIN_SCALE, MAX_SCALE)
@@ -33,6 +39,8 @@ export default function CardZoomViewer({ src, alt = 'Carta', onClose }) {
       if (e.key === 'Escape') { e.stopPropagation(); onClose() }
       else if (e.key === '+' || e.key === '=') zoomBy(STEP)
       else if (e.key === '-') zoomBy(1 / STEP)
+      else if (e.key === 'ArrowLeft' && nav.current.onPrev) { e.preventDefault(); nav.current.onPrev() }
+      else if (e.key === 'ArrowRight' && nav.current.onNext) { e.preventDefault(); nav.current.onNext() }
     }
     window.addEventListener('keydown', onKey, true)
     return () => { window.removeEventListener('keydown', onKey, true); previous?.focus?.() }
@@ -94,13 +102,14 @@ export default function CardZoomViewer({ src, alt = 'Carta', onClose }) {
       className="fixed inset-0 z-[60] bg-black/85 flex flex-col"
     >
       <div className="shrink-0 flex items-center justify-end gap-2 p-3">
-        <span className="mr-auto text-sm text-white/70 pl-1" aria-live="polite">{Math.round(scale * 100)}%</span>
+        <span className="mr-auto text-sm text-white/70 pl-1" aria-live="polite">{position ? `${position} · ` : ''}{Math.round(scale * 100)}%</span>
         <button type="button" className={btn} onClick={() => zoomBy(1 / STEP)} disabled={scale <= MIN_SCALE} aria-label="Afastar">−</button>
         <button type="button" className={btn} onClick={() => zoomBy(STEP)} disabled={scale >= MAX_SCALE} aria-label="Aproximar">+</button>
         <button type="button" className="h-10 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-sm font-semibold" onClick={reset}>Ajustar</button>
         <button ref={closeRef} type="button" className={btn} onClick={onClose} aria-label="Fechar">✕</button>
       </div>
 
+      <div className="relative flex-1 min-h-0 flex">
       <div
         className="flex-1 min-h-0 overflow-hidden flex items-center justify-center touch-none select-none"
         style={{ cursor: scale > MIN_SCALE ? 'grab' : 'zoom-in' }}
@@ -119,9 +128,18 @@ export default function CardZoomViewer({ src, alt = 'Carta', onClose }) {
           style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`, transition: dragging ? 'none' : 'transform 120ms ease-out' }}
         />
       </div>
+      {onPrev && (
+        <button type="button" onClick={onPrev} aria-label="Carta anterior"
+          className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/50 hover:bg-black/70 text-white text-2xl flex items-center justify-center shadow-lg">‹</button>
+      )}
+      {onNext && (
+        <button type="button" onClick={onNext} aria-label="Próxima carta"
+          className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/50 hover:bg-black/70 text-white text-2xl flex items-center justify-center shadow-lg">›</button>
+      )}
+      </div>
 
       <p className="shrink-0 text-center text-xs text-white/60 p-3">
-        Rodinha do mouse ou dois dedos para aproximar · arraste para mover · duplo clique para ajustar
+        {onPrev || onNext ? '‹ › ou setas do teclado para trocar de carta · ' : ''}Rodinha do mouse ou dois dedos para aproximar · arraste para mover · duplo clique para ajustar
       </p>
     </div>
   )

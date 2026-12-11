@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import CameraScanner from '../components/CameraScanner'
 import CardZoomViewer from '../components/CardZoomViewer'
 import { recognizeCard } from '../lib/cardOcr'
-import { getCardPrices, getRates, marketBrl, formatBRL, totalValue } from '../lib/prices'
+import { getCardPrices, getRates, marketBrl, formatBRL, totalValue, tcgdexRefOf } from '../lib/prices'
 import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentBox } from '../components/Binder'
 import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -724,8 +724,9 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   useRegisterCardSearchTarget({ enabled: isExcess && isOwner, label: 'Excesso', onChoose: addCardToExcess })
 
   // Valor do fichário: soma de cada espaço com carta (manual ou preço de mercado) × quantidade
-  const valuedSlots = folhas.flatMap(f => f.slots.filter(sl => sl && (sl.tcgdex_id || sl.manual_value_brl != null)))
-    .map(sl => ({ tcgdex_id: sl.tcgdex_id, manual_value_brl: sl.manual_value_brl, quantity: isExcess ? (sl.quantity ?? 1) : 1 }))
+  // Sem tcgdex_id salvo, usa o id lido da imagem oficial da TCGdex
+  const valuedSlots = folhas.flatMap(f => f.slots.filter(sl => sl && (tcgdexRefOf(sl) || sl.manual_value_brl != null)))
+    .map(sl => ({ tcgdex_id: tcgdexRefOf(sl), manual_value_brl: sl.manual_value_brl, quantity: isExcess ? (sl.quantity ?? 1) : 1 }))
   const valueKey = valuedSlots.map(v => `${v.tcgdex_id}:${v.manual_value_brl}:${v.quantity}`).join('|')
   const [binderValue, setBinderValue] = useState(null)
   useEffect(() => {

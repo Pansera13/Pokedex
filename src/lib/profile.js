@@ -21,7 +21,7 @@ export async function loadPublicProfile(userId) {
   const [profileRes, decksRes, fichRes, wishRes] = await Promise.all([
     supabase.from('profiles').select('display_name, avatar_url').eq('id', userId).maybeSingle(),
     supabase.from('decks')
-      .select('id, name, is_public, cover_card_id, created_at, deck_cards(id, name, image_url, category, energy_type, rarity, hp, quantity, created_at)')
+      .select('id, name, is_public, cover_card_id, cover_image_url, created_at, deck_cards(id, name, image_url, category, energy_type, rarity, hp, quantity, created_at)')
       .eq('user_id', userId).eq('is_public', true).order('created_at', { ascending: false }),
     supabase.from('ficharios').select('id, name, created_at').eq('user_id', userId).eq('is_public', true).order('created_at'),
     supabase.from('wishlist_settings').select('is_public').eq('id', userId).maybeSingle(),

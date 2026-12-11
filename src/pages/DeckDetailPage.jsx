@@ -10,6 +10,7 @@ import { getCardPrices, getRates, totalValue, formatBRL } from '../lib/prices'
 import CardSearch from '../components/CardSearch'
 import CardZoomViewer from '../components/CardZoomViewer'
 import ConfirmDialog from '../components/ConfirmDialog'
+import DeckCoverDialog from '../components/DeckCoverDialog'
 
 const SECTIONS = [
   { key: 'Pokemon', label: 'Pokémon' },
@@ -27,12 +28,13 @@ export default function DeckDetailPage() {
   const [cards, setCards] = useState([])
   const [status, setStatus] = useState('loading') // loading | ready | notfound | error
   const [notice, setNotice] = useState('')
-  const [zoomUrl, setZoomUrl] = useState(null)
+  const [zoomId, setZoomId] = useState(null) // carta aberta no zoom
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [editingName, setEditingName] = useState(false)
   const [nameInput, setNameInput] = useState('')
   const [copied, setCopied] = useState(false)
+  const [coverOpen, setCoverOpen] = useState(false)
 
   const isOwner = !!session?.user?.id && deck?.user_id === session.user.id
   const [value, setValue] = useState(null) // { total, semPreco }
@@ -60,7 +62,7 @@ export default function DeckDetailPage() {
     let cancelled = false
     setStatus('loading')
     async function load() {
-      const { data: d, error } = await supabase.from('decks').select('id, user_id, name, is_public, cover_card_id').eq('id', id).maybeSingle()
+      const { data: d, error } = await supabase.from('decks').select('id, user_id, name, is_public, cover_card_id, cover_image_url').eq('id', id).maybeSingle()
       if (error) throw error
       if (cancelled) return
       if (!d) { setStatus('notfound'); return }
@@ -136,6 +138,15 @@ export default function DeckDetailPage() {
 
   const cover = pickCover(cards, deck.cover_card_id)
   const { total, overLimit } = deckStats(cards)
+  // Zoom: anterior/próxima seguem a ordem da tela (Pokémon, Treinador, Energia, Outras); no fim volta ao começo
+  const zoomList = SECTIONS.flatMap(s => cards.filter(c => sectionOf(c) === s.key && c.image_url))
+  const zoomIndex = zoomList.findIndex(c => c.id === zoomId)
+  const zoomCard = zoomIndex >= 0 ? zoomList[zoomIndex] : null
+  // Parte sempre da carta atual (cliques rápidos seguidos contam todos)
+  const stepZoom = (id, delta) => {
+    const i = zoomList.findIndex(c => c.id === id)
+    return zoomList[(i + delta + zoomList.length) % zoomList.length].id
+  }
 
   return (
     <div className="min-h-full bg-por-do-sol flex flex-col">
@@ -156,6 +167,11 @@ export default function DeckDetailPage() {
           )}
           <div className="ml-auto flex items-center gap-2 flex-wrap">
             {isOwner && <CardSearch variant="header" target={searchTarget} />}
+            {isOwner && (
+              <button onClick={() => setCoverOpen(true)} className="text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">
+                🖼️ Capa
+              </button>
+            )}
             {isOwner && (
               <button onClick={visibility.request} className="text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">
                 {deck.is_public ? '🌐 Público' : '🔒 Privado'}
@@ -188,7 +204,9 @@ export default function DeckDetailPage() {
               Valor: {formatBRL(value.total)}{value.semPreco > 0 && <span className="font-normal text-gray-500 dark:text-gray-400"> ({value.semPreco} sem preço)</span>}
             </span>
           )}
-          {cover && <span className="text-sm text-gray-500 dark:text-gray-400 ml-auto">Capa: {cover.name}{deck.cover_card_id ? '' : ' (automática)'}</span>}
+          {deck.cover_image_url
+            ? <span className="text-sm text-gray-500 dark:text-gray-400 ml-auto">Capa: foto</span>
+            : cover && <span className="text-sm text-gray-500 dark:text-gray-400 ml-auto">Capa: {cover.name}{deck.cover_card_id ? '' : ' (automática)'}</span>}
         </div>
 
         {cards.length === 0 && (
@@ -207,7 +225,7 @@ export default function DeckDetailPage() {
                   const isCover = cover?.id === card.id
                   return (
                     <li key={card.id} className="flex flex-col gap-1.5">
-                      <button type="button" onClick={() => card.image_url && setZoomUrl(card.image_url)} aria-label={`Ver ${card.name} de perto`}
+                      <button type="button" onClick={() => card.image_url && setZoomId(card.id)} aria-label={`Ver ${card.name} de perto`}
                         className={`relative rounded-lg overflow-hidden bg-white shadow-sm aspect-[63/88] cursor-zoom-in dark:bg-[#161A2E] ${isCover ? 'ring-2 ring-amber-400' : ''}`}>
                         {card.image_url
                           ? <img src={cardThumb(card.image_url, 140)} alt="" className="w-full h-full object-contain" />
@@ -238,8 +256,22 @@ export default function DeckDetailPage() {
         })}
       </div>
 
-      {zoomUrl && <CardZoomViewer src={zoomUrl} onClose={() => setZoomUrl(null)} />}
+      {zoomCard && (
+        <CardZoomViewer
+          src={zoomCard.image_url}
+          alt={zoomCard.name}
+          position={`${zoomIndex + 1} de ${zoomList.length}`}
+          onPrev={zoomList.length > 1 ? () => setZoomId(id => stepZoom(id, -1)) : undefined}
+          onNext={zoomList.length > 1 ? () => setZoomId(id => stepZoom(id, 1)) : undefined}
+          onClose={() => setZoomId(null)}
+        />
+      )}
       <ConfirmDialog {...visibility.dialogProps} />
+      {coverOpen && (
+        <DeckCoverDialog userId={session.user.id} deck={deck} cards={cards}
+          onSaved={change => { setDeck(prev => ({ ...prev, ...change })); setCoverOpen(false); flash(Object.values(change)[0] ? 'Capa atualizada.' : 'Removido da capa.') }}
+          onClose={() => setCoverOpen(false)} />
+      )}
       <ConfirmDialog open={confirmDelete} danger title="Excluir este deck?"
         message={`"${deck.name}" e todas as suas cartas serão apagados. Isso não pode ser desfeito.`}
         confirmLabel="Excluir deck" busy={deleting} busyLabel="Excluindo…"
