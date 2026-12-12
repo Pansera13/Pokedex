@@ -13,6 +13,8 @@ ficharios  id, user_id, name, is_public, cols, rows, created_at
 folhas     id, fichario_id → ficharios.id, position, slots (jsonb)
 likes      id, user_id, target_type ('fichario'|'deck'), target_id, created_at — unique (user_id, target_type, target_id)
 comments   id, user_id, target_type, target_id, body (1–500), created_at
+trades     id, proposer_id, receiver_id, offer/request (jsonb de cartas), message, status (pending|accepted|declined|cancelled|completed),
+           proposer_confirmed, receiver_confirmed, seen_by_receiver — mudanças só por funções security definer
 wishlist   id, user_id, tcgdex_id, name, image_url, collection, rarity, note, obtained_at, created_at
            unique (user_id, tcgdex_id)
 wishlist_settings id (= user_id), is_public — lista pública: anon lê wishlist via exists(is_public)

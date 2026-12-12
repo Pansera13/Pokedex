@@ -1,10 +1,46 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import CardSearch from './CardSearch'
 import UserAvatar from './UserAvatar'
 import ThemeToggle from './ThemeToggle'
 import { useCardSearchTarget } from '../contexts/CardSearchTarget'
+import { useAuth } from '../contexts/AuthContext'
+import { tradeActionCount, TRADES_CHANGED } from '../lib/trades'
+
+const TRADE_POLL_MS = 60_000
+
+// Quantas trocas pedem uma ação minha (proposta nova recebida ou troca aceita esperando minha confirmação)
+function useTradeCount(pathname) {
+  const { session } = useAuth()
+  const userId = session?.user?.id
+  const [count, setCount] = useState(0)
+  const refreshRef = useRef(() => {})
+  useEffect(() => {
+    if (!userId) { setCount(0); return }
+    let cancelled = false
+    let seq = 0
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return // aba oculta: não consulta
+      const n = ++seq
+      tradeActionCount(userId).then(c => { if (!cancelled && n === seq && c != null) setCount(c) })
+    }
+    refreshRef.current = refresh
+    refresh()
+    const timer = setInterval(refresh, TRADE_POLL_MS)
+    window.addEventListener(TRADES_CHANGED, refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      window.removeEventListener(TRADES_CHANGED, refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [userId])
+  // Trocar de página só pede uma atualização (não recria o intervalo)
+  useEffect(() => { refreshRef.current() }, [pathname])
+  return count
+}
 
 const MODE_KEY = 'pokedex-modo'
 
@@ -41,6 +77,7 @@ export default function TopNav() {
   const { pathname } = useLocation()
   const mode = useMode()
   const searchTarget = useCardSearchTarget()
+  const tradeCount = useTradeCount(pathname)
 
   const items = [
     { label: 'Pokédex', icon: '📖', to: mode === 'mobile' ? '/mobile' : '/pc', active: ['/pc', '/mobile', '/pokemon'].some(p => pathname.startsWith(p)) },
@@ -48,6 +85,7 @@ export default function TopNav() {
     { label: 'Excesso', icon: '🔁', to: `/excesso?mode=${mode}`, active: pathname.startsWith('/excesso') },
     { label: 'Decks', icon: '🃏', to: '/decks', active: pathname.startsWith('/decks') },
     { label: 'Desejos', icon: '⭐', to: '/desejos', active: pathname.startsWith('/desejos') },
+    { label: 'Trocas', icon: '🤝', to: '/trocas', active: pathname.startsWith('/trocas'), badge: tradeCount },
   ]
 
   async function handleSignOut() {
@@ -63,9 +101,12 @@ export default function TopNav() {
           <span className="hidden md:inline">Pokédex TCG</span>
         </NavLink>
         {items.map(item => (
-          <NavLink key={item.label} to={item.to} aria-label={item.label} aria-current={item.active ? 'page' : undefined} className={linkClass(item.active)}>
+          <NavLink key={item.label} to={item.to} aria-label={item.badge ? `${item.label} (${item.badge} pendentes)` : item.label} aria-current={item.active ? 'page' : undefined} className={`relative ${linkClass(item.active)}`}>
             <span aria-hidden="true">{item.icon}</span>
             <span className="hidden sm:inline">{item.label}</span>
+            {item.badge > 0 && (
+              <span aria-hidden="true" className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center">{item.badge > 9 ? '9+' : item.badge}</span>
+            )}
           </NavLink>
         ))}
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">

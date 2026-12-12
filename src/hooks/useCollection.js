@@ -2,22 +2,11 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
 import { safeQuantity, tcgdexRefOf } from '../lib/prices'
-import pokemonData from '../data/pokemon.json'
+import { pokemonNameById, pokemonIdFromName } from '../lib/pokemonNames'
 
-const pokemonById = new Map(pokemonData.map(p => [p.id, p.name]))
-// "Nidoran♀" → "nidoranf" (igual a "Nidoran F" do pokemon.json)
-const normalize = s => String(s ?? '').replace(/♀/g, 'f').replace(/♂/g, 'm').normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()
-// Nome completo e, para formas ("Giratina Altered", "Lycanroc Midday"), também só a 1ª palavra
-const pokemonByName = new Map()
-for (const p of pokemonData) pokemonByName.set(normalize(p.name), p.id)
-for (const p of pokemonData) {
-  const first = p.name.split(' ')[0]
-  if (p.name.includes(' ') && first.length >= 5 && !pokemonByName.has(normalize(first))) pokemonByName.set(normalize(first), p.id)
-}
-
-
+const pokemonById = pokemonNameById
 // Pokémon de um espaço sem pokemon_id: observação no formato "Bulbasaur · 166/165"
-const pokemonFromNotes = notes => (notes ? pokemonByName.get(normalize(String(notes).split('·')[0])) ?? null : null)
+const pokemonFromNotes = notes => pokemonIdFromName(notes)
 
 // Cartas da Pokédex + espaços ocupados de todos os fichários do usuário (inclusive Excesso), num formato só.
 // item: { key, source: 'pokedex' | 'slot', label, where, image_url, collection, rarity, language,
