@@ -11,6 +11,8 @@ import CardSearch from '../components/CardSearch'
 import CardZoomViewer from '../components/CardZoomViewer'
 import ConfirmDialog from '../components/ConfirmDialog'
 import DeckCoverDialog from '../components/DeckCoverDialog'
+import LikeButton from '../components/LikeButton'
+import Comments from '../components/Comments'
 
 const SECTIONS = [
   { key: 'Pokemon', label: 'Pokémon' },
@@ -188,6 +190,7 @@ export default function DeckDetailPage() {
                 Excluir deck
               </button>
             )}
+            <LikeButton key={deck.id} target={{ type: 'deck', id: deck.id }} isPublic={deck.is_public} />
             {!isOwner && <span className="text-xs text-gray-400 dark:text-gray-500">Somente leitura</span>}
           </div>
         </div>
@@ -254,6 +257,8 @@ export default function DeckDetailPage() {
             </section>
           )
         })}
+
+        {(deck.is_public || isOwner) && <Comments key={deck.id} target={{ type: 'deck', id: deck.id }} ownerId={deck.user_id} isPublic={deck.is_public} />}
       </div>
 
       {zoomCard && (

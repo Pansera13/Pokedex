@@ -39,6 +39,8 @@ src/components/Binder.jsx visual de fichário: Binder, BinderPage, EmptyPocket, 
 src/components/CameraScanner.jsx (~340) câmera + tesseract.js → TCGdex (helpers de OCR vêm de lib/cardOcr.js)
 src/pages/WishlistPage.jsx /desejos (dono) e /desejos/:userId (pública): falta/conseguidas, observação, visibilidade
 src/lib/wishlist.js listWishlist, getWishlistSettings, addToWishlist (evento wishlist:changed), removeFromWishlist, setObtained, updateNote
+src/lib/social.js getLikes/setLiked/likeCounts, listComments/addComment/deleteComment, recentCards (feed)
+src/components/LikeButton.jsx, Comments.jsx, RecentFeed.jsx curtir, comentários (gaveta no fichário, fim da página no deck), feed no Explorar
 src/hooks/useCollection.js carga única da coleção (cards + espaços de fichários) para o perfil
 src/lib/stats.js pokedexProgress (coleção toda, por região), countBy, cardsPerMonth
 src/lib/sets.js tamanho oficial dos sets na TCGdex (cache 7 dias) + setProgress

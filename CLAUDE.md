@@ -39,6 +39,7 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
 - Lista de desejos (/desejos, /desejos/:userId pública): tabelas `wishlist` (única por user_id + tcgdex_id; `obtained_at` = conseguida) e `wishlist_settings` (id = user_id, is_public); "⭐ Quero essa" fica na carta expandida da busca (`lib/wishlist.js`)
 - Perfil público (/u/:userId, sem login): tabela `profile_settings` (id = user_id, is_public, padrão privado; dono só altera is_public). Público libera para visitantes `profiles`, `cards` e a foto em `avatars`; fichários/decks continuam com a própria visibilidade. Botão em Meu Perfil (`lib/profile.js`)
 - Perfil: valor, estatísticas e medalhas usam uma carga só (`hooks/useCollection.js`). "% da Pokédex" conta a coleção TODA (Pokédex + fichários + Excesso); espaço sem `pokemon_id`/`tcgdex_id` tem o Pokémon lido da observação ("Bulbasaur · 166/165") e a carta lida da URL da imagem da TCGdex. Medalhas são calculadas na hora (`lib/achievements.js`), sem tabela
+- Social (`lib/social.js`, SQL em docs/sql/add_social.sql): `likes` e `comments` com `target_type` ('fichario'|'deck') + `target_id`; só em alvos públicos; comentário apaga o autor ou o dono do alvo; trigger limpa ao excluir o fichário/deck. Explorar mostra feed de cartas recentes (só de perfis públicos), curtidas e decks públicos
 - Menu fixo no topo vem de `AppShell` + `TopNav` (só com sessão); páginas usam `h-full`/`min-h-full`, não `h-screen`, e não repetem busca/avatar/tema/sair no próprio cabeçalho
 
 ## Cuidados

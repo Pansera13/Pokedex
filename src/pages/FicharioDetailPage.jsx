@@ -8,6 +8,8 @@ import { getCardPrices, getRates, marketBrl, formatBRL, totalValue, tcgdexRefOf 
 import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentBox } from '../components/Binder'
 import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
+import LikeButton from '../components/LikeButton'
+import { CommentsButton } from '../components/Comments'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { deleteFichario, EXCESSO, INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
 import pokemonData from '../data/pokemon.json'
@@ -1069,6 +1071,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
               {copied ? '✓ Copiado!' : 'Copiar link'}
             </button>
           )}
+          <LikeButton key={`l${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} isPublic={fichario.is_public} />
+          <CommentsButton key={`c${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} ownerId={fichario.user_id} isPublic={fichario.is_public} />
         </div>
       </header>
 
@@ -1163,6 +1167,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
               {copied ? '✓' : '🔗'}
             </button>
           )}
+          <LikeButton key={`l${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} isPublic={fichario.is_public} />
+          <CommentsButton key={`c${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} ownerId={fichario.user_id} isPublic={fichario.is_public} compact />
         </div>
         <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>

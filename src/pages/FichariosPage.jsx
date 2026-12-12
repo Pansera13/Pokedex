@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { deleteFichario, EXCESSO, POKEDEX_EXTRA } from '../lib/ficharios'
+import { likeCounts } from '../lib/social'
+import RecentFeed from '../components/RecentFeed'
+import Deckbox from '../components/Deckbox'
 
 // Fichários internos começam com "__" (ex.: __pokedex_extra__). No LIKE o "_" é coringa
 // de um caractere, então precisa de escape: sem ele, '__%' escondia todo nome com 2+ letras.
@@ -42,6 +45,8 @@ export default function FichariosPage() {
   const [userFilter, setUserFilter] = useState('')
   const [exploring, setExploring] = useState([])
   const [exploringLoading, setExploringLoading] = useState(false)
+  const [fichLikes, setFichLikes] = useState(new Map()) // id → curtidas
+  const [publicDecks, setPublicDecks] = useState({ status: 'idle', list: [], likes: new Map() })
 
   useEffect(() => {
     async function load() {
@@ -76,14 +81,36 @@ export default function FichariosPage() {
         if (userFilter.trim()) q = q.ilike('profiles.display_name', `%${escapeLike(userFilter.trim())}%`)
         const { data, error } = await q
         if (cancelled) return
-        if (error) setListError(`Não foi possível buscar fichários públicos. ${error.message}`)
-        else setExploring(data || [])
+        if (error) { setListError(`Não foi possível buscar fichários públicos. ${error.message}`); return }
+        setExploring(data || [])
+        const counts = await likeCounts('fichario', (data || []).map(f => f.id))
+        if (!cancelled) setFichLikes(counts)
       } finally {
         if (!cancelled) setExploringLoading(false)
       }
     }, 300)
     return () => { cancelled = true; clearTimeout(timer) }
   }, [tab, nameFilter, userFilter])
+
+  // Decks públicos de todo mundo (Explorar), com as curtidas de cada um
+  useEffect(() => {
+    if (tab !== 'explorar') return
+    let cancelled = false
+    setPublicDecks(prev => ({ ...prev, status: 'loading' }))
+    supabase.from('decks')
+      .select('id, user_id, name, is_public, cover_card_id, cover_image_url, created_at, deck_cards(id, name, image_url, category, energy_type, rarity, hp, quantity, created_at)')
+      .eq('is_public', true)
+      .order('created_at', { ascending: false })
+      .limit(12)
+      .then(async ({ data, error }) => {
+        if (cancelled) return
+        if (error) throw error
+        const likes = await likeCounts('deck', data.map(d => d.id))
+        if (!cancelled) setPublicDecks({ status: 'ok', list: data, likes })
+      })
+      .catch(err => { if (!cancelled) setPublicDecks({ status: 'error', list: [], likes: new Map(), message: err.message }) })
+    return () => { cancelled = true }
+  }, [tab])
 
   function askDelete(fichario) {
     setDeleteError('')
@@ -208,6 +235,8 @@ export default function FichariosPage() {
         {/* Explorar */}
         {tab === 'explorar' && (
           <div className="flex flex-col gap-3">
+            <RecentFeed />
+            <h2 className="text-sm font-bold text-gray-700 mt-4 dark:text-gray-300">Fichários públicos</h2>
             <div className="flex flex-col gap-2">
               <input
                 type="text"
@@ -237,6 +266,7 @@ export default function FichariosPage() {
                       <p className="font-semibold text-gray-800 dark:text-gray-200 truncate">{f.name === EXCESSO ? '🔁 Excesso de cartas' : f.name}</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         por {f.profiles?.display_name ?? 'Usuário'} · {f.cols}×{f.rows}
+                        {fichLikes.get(f.id) > 0 && <span className="text-pink-500 dark:text-pink-300"> · ♥ {fichLikes.get(f.id)}</span>}
                       </p>
                     </div>
                     <button
@@ -245,6 +275,21 @@ export default function FichariosPage() {
                     >
                       Abrir
                     </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <h2 className="text-sm font-bold text-gray-700 mt-4 dark:text-gray-300">Decks públicos</h2>
+            {publicDecks.status === 'loading' && <p role="status" className="text-sm text-gray-400 dark:text-gray-500">Carregando...</p>}
+            {publicDecks.status === 'error' && <p role="alert" className="text-sm text-red-500">Não foi possível carregar os decks. {publicDecks.message}</p>}
+            {publicDecks.status === 'ok' && !publicDecks.list.length && <p className="text-sm text-gray-400 dark:text-gray-500">Nenhum deck público ainda.</p>}
+            {publicDecks.list.length > 0 && (
+              <ul className="flex flex-wrap gap-4 justify-center sm:justify-start">
+                {publicDecks.list.map(d => (
+                  <li key={d.id} className="flex flex-col items-center">
+                    <Deckbox deck={d} cards={d.deck_cards ?? []} onOpen={() => navigate(`/decks/${d.id}`)} />
+                    {publicDecks.likes.get(d.id) > 0 && <span className="text-xs text-pink-500 -mt-1 dark:text-pink-300">♥ {publicDecks.likes.get(d.id)}</span>}
                   </li>
                 ))}
               </ul>
