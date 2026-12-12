@@ -94,3 +94,48 @@ export async function setProgress(items) {
   }).sort((a, b) => b.owned / b.total - a.owned / a.total)
   return { list, failed }
 }
+
+// ── Modo coleção por set (/sets) ─────────────────────────────────────────────
+
+// Número da carta sem zeros à esquerda ("007" → "7"; "TG05" → "tg05")
+const normalLocal = localId => String(localId ?? '').trim().replace(/^0+(?=\d)/, '').toLowerCase()
+
+// Secreta = fora da numeração oficial (ex.: 166–207 no 151 de 165). Set de promos (oficial = total) não tem secretas
+export function isSecretCard(localId, official, total) {
+  if (!official || official >= total) return false
+  const n = /^\d+$/.test(String(localId).trim()) ? parseInt(localId, 10) : NaN
+  return !(n >= 1 && n <= official)
+}
+
+// Cartas diferentes que o usuário tem, por set: Map(setId → Set(número normalizado))
+export function ownedBySet(items) {
+  const bySet = new Map()
+  for (const item of items) {
+    const parts = splitTcgdexId(item.tcgdex_ref ?? item.tcgdex_id)
+    if (!parts) continue
+    if (!bySet.has(parts.setId)) bySet.set(parts.setId, new Set())
+    bySet.get(parts.setId).add(normalLocal(parts.localId))
+  }
+  return bySet
+}
+
+export const ownsCard = (owned, localId) => !!owned?.has(normalLocal(localId))
+
+// Tamanho das duas barras. Set sem número oficial (0) ou de promos: uma barra só, com todas as cartas
+export function setTotals(official, total) {
+  if (!official || official >= total) return { mainTotal: Math.max(official, total), secretTotal: 0 }
+  return { mainTotal: official, secretTotal: total - official }
+}
+
+// Progresso das duas barras de um set a partir dos números que o usuário tem (limitado ao tamanho de cada barra).
+// Na lista de sets não dá para conferir se cada número existe no set; a página do set conta só cartas existentes
+export function setCompletion(owned, official, total) {
+  const { mainTotal, secretTotal } = setTotals(official, total)
+  let main = 0
+  let secret = 0
+  for (const local of owned ?? []) {
+    if (isSecretCard(local, official, total)) secret++
+    else main++
+  }
+  return { main: Math.min(main, mainTotal), mainTotal, secret: Math.min(secret, secretTotal), secretTotal }
+}

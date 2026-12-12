@@ -85,6 +85,7 @@ export default function TopNav() {
     { label: 'Excesso', icon: '🔁', to: `/excesso?mode=${mode}`, active: pathname.startsWith('/excesso') },
     { label: 'Decks', icon: '🃏', to: '/decks', active: pathname.startsWith('/decks') },
     { label: 'Desejos', icon: '⭐', to: '/desejos', active: pathname.startsWith('/desejos') },
+    { label: 'Sets', icon: '🧩', to: '/sets', active: pathname.startsWith('/sets') },
     { label: 'Trocas', icon: '🤝', to: '/trocas', active: pathname.startsWith('/trocas'), badge: tradeCount },
   ]
 

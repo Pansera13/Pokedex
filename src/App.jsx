@@ -14,6 +14,8 @@ import DecksPage from './pages/DecksPage'
 import DeckDetailPage from './pages/DeckDetailPage'
 import WishlistPage from './pages/WishlistPage'
 import TradesPage from './pages/TradesPage'
+import SetsPage from './pages/SetsPage'
+import SetDetailPage from './pages/SetDetailPage'
 import PublicProfilePage from './pages/PublicProfilePage'
 import AuthGuard from './components/AuthGuard'
 import AppShell from './components/AppShell'
@@ -41,6 +43,8 @@ export default function App() {
           <Route path="/decks" element={<DecksPage />} />
           <Route path="/desejos" element={<WishlistPage />} />
           <Route path="/trocas" element={<TradesPage />} />
+          <Route path="/sets" element={<SetsPage />} />
+          <Route path="/sets/:id" element={<SetDetailPage />} />
         </Route>
       </Route>
     </Routes>

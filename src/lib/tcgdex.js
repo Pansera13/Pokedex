@@ -4,7 +4,8 @@ const API = 'https://api.tcgdex.net/v2'
 const stripZeros = n => String(n ?? '').trim().replace(/^0+(?=\d)/, '').toLowerCase()
 
 // Tenta de novo em falhas de rede passageiras (celular voltando do segundo plano, troca de Wi-Fi/4G)
-async function get(path, retries = 2) {
+// strict: falha do servidor (5xx/429) vira erro em vez de null, para não confundir com "não existe" (404)
+async function get(path, retries = 2, strict = false) {
   try {
     const res = await fetch(`${API}${path}`)
     if (res.ok) return res.json()
@@ -12,9 +13,12 @@ async function get(path, retries = 2) {
   } catch (err) {
     if (retries === 0) throw err
   }
-  if (retries === 0) return null
+  if (retries === 0) {
+    if (strict) throw new Error('A TCGdex não respondeu. Tente de novo em instantes.')
+    return null
+  }
   await new Promise(r => setTimeout(r, 600))
-  return get(path, retries - 1)
+  return get(path, retries - 1, strict)
 }
 
 const setsCache = {}
@@ -174,5 +178,72 @@ export async function getCardDetails(card) {
     localId: card.localId,
     setName: info?.set?.name ?? card.setName ?? null,
     notes: `${card.localId}/${card.total ?? '?'}`,
+  }
+}
+
+// ── Modo coleção por set (/sets) ─────────────────────────────────────────────
+
+// Só imagens do próprio servidor da TCGdex (a resposta da API não é confiável para src)
+const isTcgdexAsset = url => typeof url === 'string' && url.startsWith('https://assets.tcgdex.net/')
+const assetUrl = (base, ext) => (isTcgdexAsset(base) ? `${base}.${ext}` : null)
+// Mesmo formato aceito em lib/sets.js (splitTcgdexId)
+const VALID_SET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$/
+
+// Todos os sets (nome em português quando houver), mais novos primeiro: [{ id, name, englishName, logo, official, total }]
+// Total do set igual na lista e no detalhe: o maior entre o total e o oficial informados
+const setTotal = counts => Math.max(counts?.total ?? 0, counts?.official ?? 0)
+
+export async function listSets() {
+  // Um idioma fora do ar não derruba a lista: usa o que respondeu
+  const [ptRes, enRes] = await Promise.allSettled([getSets('pt'), getSets('en')])
+  if (ptRes.status === 'rejected' && enRes.status === 'rejected') throw enRes.reason
+  const ptSets = ptRes.status === 'fulfilled' ? ptRes.value : new Map()
+  const enSets = enRes.status === 'fulfilled' ? enRes.value : new Map()
+  const ids = [...enSets.keys(), ...[...ptSets.keys()].filter(id => !enSets.has(id))]
+  return ids.map(id => {
+    const pt = ptSets.get(id)
+    const en = enSets.get(id)
+    const counts = (en ?? pt).cardCount ?? {}
+    return {
+      id,
+      name: pt?.name ?? en.name,
+      englishName: en?.name ?? null, // busca por "Base Set" acha "Coleção Básica"
+      logo: assetUrl(pt?.logo ?? en?.logo, 'webp'),
+      official: counts.official ?? 0,
+      total: setTotal(counts),
+    }
+  }).reverse()
+}
+
+// Set com todas as cartas (pt + en juntas; imagem em português quando existir). null = set desconhecido
+export async function getSetCards(setId) {
+  if (typeof setId !== 'string' || !VALID_SET_ID.test(setId) || setId.includes('..')) return null
+  const path = `/sets/${encodeURIComponent(setId)}`
+  const [ptRes, enRes] = await Promise.allSettled([get(`/pt${path}`, 2, true), get(`/en${path}`, 2, true)])
+  // Os dois idiomas falharam: erro (com "tentar de novo"), não "set não encontrado"
+  if (ptRes.status === 'rejected' && enRes.status === 'rejected') throw enRes.reason
+  // Só aceita a resposta do set pedido, com lista de cartas
+  const valid = r => (r.status === 'fulfilled' && r.value?.id === setId && Array.isArray(r.value.cards) ? r.value : null)
+  const pt = valid(ptRes)
+  const en = valid(enRes)
+  const info = en ?? pt
+  if (!info) return null
+  const cards = new Map()
+  for (const c of en?.cards ?? []) cards.set(c.id, { id: c.id, localId: c.localId, name: c.name, image: c.image ?? null })
+  for (const c of pt?.cards ?? []) {
+    const prev = cards.get(c.id)
+    cards.set(c.id, { id: c.id, localId: c.localId, name: c.name, image: c.image ?? prev?.image ?? null })
+  }
+  const counts = info.cardCount ?? {}
+  return {
+    id: setId,
+    name: pt?.name ?? en.name,
+    logo: assetUrl(pt?.logo ?? en?.logo, 'webp'),
+    serie: (pt ?? en).serie?.name ?? null,
+    releaseDate: info.releaseDate ?? null,
+    official: counts.official ?? 0,
+    total: setTotal(counts),
+    partial: enRes.status === 'rejected', // inglês falhou: pode faltar carta que só existe em inglês
+    cards: [...cards.values()].map(c => ({ ...c, image_url: isTcgdexAsset(c.image) ? `${c.image}/high.webp` : null })),
   }
 }

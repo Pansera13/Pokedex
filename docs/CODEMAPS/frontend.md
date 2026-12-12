@@ -41,6 +41,9 @@ src/pages/WishlistPage.jsx /desejos (dono) e /desejos/:userId (pública): falta/
 src/lib/wishlist.js listWishlist, getWishlistSettings, addToWishlist (evento wishlist:changed), removeFromWishlist, setObtained, updateNote
 src/pages/TradesPage.jsx /trocas: Sugestões (+ busca por Pokémon) · Recebidas · Enviadas
 src/components/TradeDialog.jsx montar proposta; src/lib/trades.js cruzamento + ações; src/lib/pokemonNames.js nome → Pokémon
+src/pages/SetsPage.jsx /sets: todos os sets da TCGdex (busca pt/en, ?meus=1) com barra oficial + barra de secretas
+src/pages/SetDetailPage.jsx /sets/:id: grade do set (?filtro=tenho|faltam), ✓ nas que tenho, ⭐ e "adicionar as que faltam" na lista de desejos
+src/components/SetProgressBar.jsx barra; src/lib/tcgdex.js listSets/getSetCards; src/lib/sets.js isSecretCard/ownedBySet/setCompletion
 src/lib/social.js getLikes/setLiked/likeCounts, listComments/addComment/deleteComment, recentCards (feed)
 src/components/LikeButton.jsx, Comments.jsx, RecentFeed.jsx curtir, comentários (gaveta no fichário, fim da página no deck), feed no Explorar
 src/hooks/useCollection.js carga única da coleção (cards + espaços de fichários) para o perfil
