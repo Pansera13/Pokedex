@@ -25,6 +25,16 @@ export function pokemonIdFromName(name) {
   return null
 }
 
+// Pokémon pelo nome de uma carta, com ou sem prefixo antes do nome ("Mega Rayquaza ex", "Cynthia's Garchomp ex", "Alolan Raichu")
+export function pokemonIdFromCardName(name) {
+  const words = String(name ?? '').trim().split(/\s+/)
+  for (let i = 0; i < words.length; i++) {
+    const id = pokemonIdFromName(words.slice(i).join(' '))
+    if (id) return id
+  }
+  return null
+}
+
 // Pokémon cujo nome contém o texto digitado (busca)
 export function pokemonIdsMatching(text) {
   const q = normalizeName(text)

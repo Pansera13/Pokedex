@@ -1,3 +1,5 @@
+import { pokemonIdFromCardName } from './pokemonNames'
+
 // Base de cartas TCGdex (gratuita, sem chave): https://tcgdex.dev
 const API = 'https://api.tcgdex.net/v2'
 
@@ -163,15 +165,20 @@ export async function getCardDetails(card) {
     card.lang === 'en' ? null : get(`/en/cards/${encodeURIComponent(card.id)}`),
   ])
   const info = detail ?? english
+  const category = english?.category ?? info?.category ?? null // Pokemon | Trainer | Energy
+  // Sets recém-lançados (ex.: Reinado Delta) chegam sem dexId: nesse caso o Pokémon vem do nome da carta
+  const isPokemon = /^pok[eé]mon$/i.test(category ?? '')
+  const pokemonId = info?.dexId?.[0] ?? english?.dexId?.[0]
+    ?? (isPokemon ? pokemonIdFromCardName(english?.name ?? info?.name ?? card.name) : null)
   return {
-    pokemonId: info?.dexId?.[0] ?? english?.dexId?.[0] ?? null,
+    pokemonId,
     image_url: card.image ? `${card.image}/high.webp` : null,
     collection: info?.set?.name ?? card.setName,
     rarity: mapRarity(english?.rarity ?? info?.rarity),
     language: LANG_MAP[card.lang] ?? 'OTHER',
     // Usados pelos decks: separar Pokémon/Treinador/Energia e escolher a capa
     name: info?.name ?? card.name ?? null,
-    category: english?.category ?? info?.category ?? null, // Pokemon | Trainer | Energy
+    category,
     energyType: english?.energyType ?? info?.energyType ?? null, // Basic | Special
     hp: Number(info?.hp ?? english?.hp) || null,
     tcgdexId: card.id,
