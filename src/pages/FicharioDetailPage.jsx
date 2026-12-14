@@ -11,6 +11,8 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import LikeButton from '../components/LikeButton'
 import { CommentsButton } from '../components/Comments'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { keepIfSame, notifyCollectionChanged } from '../lib/collectionEvents'
 import { deleteFichario, EXCESSO, INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
 import pokemonData from '../data/pokemon.json'
 import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
@@ -689,11 +691,11 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     setAddingFolha(true)
     // Depois de excluir folhas, folhas.length pode repetir uma posição existente
     const position = folhas.reduce((max, f) => Math.max(max, f.position), -1) + 1
-    const { data, error } = await supabase
+    const { data, error } = await tracked(() => supabase
       .from('folhas')
       .insert({ fichario_id: id, position, slots: makeSlots(cols, rows) })
       .select('id, position, slots')
-      .single()
+      .single())
     setAddingFolha(false)
     if (error || !data) { flash(`Não foi possível adicionar a folha. ${error?.message ?? ''}`); return null }
     setFolhas(prev => {
@@ -746,16 +748,44 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     </span>
   )
 
+  // Gravações em andamento: a releitura automática não roda durante elas e descarta o que leu se uma começou no meio
+  const writing = useRef(0)
+  const writeSeq = useRef(0)
+  async function tracked(write) {
+    writing.current++
+    writeSeq.current++
+    try { return await write() } finally { writing.current-- }
+  }
+
   // Grava otimista e, se o banco recusar, volta a folha ao estado anterior. Devolve a mensagem de erro ou null.
   async function updateSlots(folha, newSlots) {
-    setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: newSlots } : f))
-    const { data, error } = await supabase.from('folhas').update({ slots: newSlots }).eq('id', folha.id).select('id')
-    if (!error && data?.length) return null
-    setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: folha.slots } : f))
-    const msg = error?.message ?? 'O banco não confirmou a alteração.'
-    flash(`Não foi possível salvar a folha. ${msg}`)
-    return msg
+    return tracked(async () => {
+      setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: newSlots } : f))
+      const { data, error } = await supabase.from('folhas').update({ slots: newSlots }).eq('id', folha.id).select('id')
+      if (!error && data?.length) { notifyCollectionChanged(); return null } // outras abas releem na hora
+      setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: folha.slots } : f))
+      const msg = error?.message ?? 'O banco não confirmou a alteração.'
+      flash(`Não foi possível salvar a folha. ${msg}`)
+      return msg
+    })
   }
+
+  // Releitura a cada 15 s: pega cartas colocadas em outra aba/aparelho (ou pelas Trocas) sem recarregar a página
+  async function refreshFolhas({ isStale }) {
+    if (writing.current > 0) return
+    const seq = writeSeq.current
+    const { data, error } = await supabase.from('folhas').select('id, position, slots').eq('fichario_id', id).order('position', { ascending: true })
+    if (error) throw error
+    // A tela já tem uma versão mais nova, trocou de fichário ou entrou em edição enquanto lia
+    if (writing.current > 0 || seq !== writeSeq.current || isStale()) return
+    setFolhas(prev => keepIfSame(prev, data ?? []))
+  }
+  useAutoRefresh(refreshFolhas, {
+    key: id,
+    enabled: !!fichario && !loading && !notFound && !loadError,
+    // Parado enquanto um espaço está aberto ou o fichário está sendo editado (não desfaz nada que não foi salvo)
+    paused: !!openSlot || mergeMode || unmergeMode || editingName || addingFolha || deletingFolha || confirmDelete,
+  })
 
   function handleSlotClick(fi, idx) {
     const slot = folhas[fi]?.slots[idx]
@@ -851,12 +881,15 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       return
     }
     setDeletingFolha(true)
-    const { data, error } = await supabase.from('folhas').delete().eq('id', folha.id).select('id')
+    const { data, error } = await tracked(() => supabase.from('folhas').delete().eq('id', folha.id).select('id'))
     setDeletingFolha(false)
     if (error || !data?.length) { flash(`Não foi possível excluir a folha. ${error?.message ?? ''}`); return }
-    const next = folhas.filter(f => f.id !== folha.id)
-    setFolhas(next)
-    setCurrentPage(p => Math.min(p, Math.ceil(next.length / perView) || 1))
+    // A partir do estado atual (não do de antes da exclusão): não desfaz outra mudança feita nesse meio-tempo
+    setFolhas(prev => {
+      const next = prev.filter(f => f.id !== folha.id)
+      setCurrentPage(p => Math.min(p, Math.ceil(next.length / perView) || 1))
+      return next
+    })
   }
 
   if (loading) return (

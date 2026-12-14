@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { keepIfSame } from '../lib/collectionEvents'
 import { loadMarket, buildSuggestions, searchExcess, listTrades, respondTrade, cancelTrade, confirmTrade, markTradesSeen, TRADES_CHANGED } from '../lib/trades'
 import { cardThumb } from '../lib/images'
 import TradeDialog from '../components/TradeDialog'
@@ -144,6 +146,15 @@ export default function TradesPage() {
   }, [userId])
 
   useEffect(() => { reloadMarket(); reloadTrades() }, [reloadMarket, reloadTrades])
+
+  // Relê as propostas a cada 15 s. Só troca a lista quando a leitura dá certo (falha passageira não vira tela de erro);
+  // parado com a janela de proposta aberta ou durante uma ação
+  useAutoRefresh(async ({ isStale }) => {
+    const n = ++tradesReq.current
+    const r = await listTrades(userId)
+    if (r.error || r.unavailable || n !== tradesReq.current || isStale()) return
+    setTrades(prev => keepIfSame(prev, { status: 'ok', list: r.trades }))
+  }, { key: userId, paused: !!dialog || !!busyId })
 
   // Abrir "Recebidas" zera as novas do contador do menu
   useEffect(() => {

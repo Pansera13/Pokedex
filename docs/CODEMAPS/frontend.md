@@ -44,6 +44,8 @@ src/components/TradeDialog.jsx montar proposta; src/lib/trades.js cruzamento + a
 src/pages/SetsPage.jsx /sets: todos os sets da TCGdex (busca pt/en, ?meus=1) com barra oficial + barra de secretas
 src/pages/SetDetailPage.jsx /sets/:id: grade do set (?filtro=tenho|faltam), ✓ nas que tenho, ⭐ e "adicionar as que faltam" na lista de desejos
 src/components/SetProgressBar.jsx barra; src/lib/tcgdex.js listSets/getSetCards; src/lib/sets.js isSecretCard/ownedBySet/setCompletion
+src/hooks/useAutoRefresh.js releitura a cada 15 s (paused, key, isStale); src/lib/collectionEvents.js aviso entre abas + keepIfSame
+src/hooks/usePokedexCards.js cartas da galeria PC/celular (só do usuário, relidas a cada 15 s)
 src/lib/social.js getLikes/setLiked/likeCounts, listComments/addComment/deleteComment, recentCards (feed)
 src/components/LikeButton.jsx, Comments.jsx, RecentFeed.jsx curtir, comentários (gaveta no fichário, fim da página no deck), feed no Explorar
 src/hooks/useCollection.js carga única da coleção (cards + espaços de fichários) para o perfil

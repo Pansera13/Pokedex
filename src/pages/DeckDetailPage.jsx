@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { keepIfSame } from '../lib/collectionEvents'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
@@ -82,13 +84,42 @@ export default function DeckDetailPage() {
   const visibility = useFicharioVisibility({
     ficharioId: deck?.id,
     isPublic: !!deck?.is_public,
-    onSaved: isPublic => setDeck(prev => ({ ...prev, is_public: isPublic })),
+    onSaved: isPublic => { writeSeq.current++; setDeck(prev => ({ ...prev, is_public: isPublic })) }, // releitura em voo fica velha
     nome: 'este deck',
     table: 'decks',
   })
 
+  // Gravações em andamento: a releitura automática não roda durante elas e descarta o que leu se uma começou no meio
+  const writing = useRef(0)
+  const writeSeq = useRef(0)
+  async function tracked(write) {
+    writing.current++
+    writeSeq.current++
+    try { return await write() } finally { writing.current-- }
+  }
+
+  // Releitura a cada 15 s (cartas adicionadas em outra aba ou aparelho aparecem sem recarregar)
+  async function refreshDeck({ isStale }) {
+    if (writing.current > 0) return
+    const seq = writeSeq.current
+    const [{ data: d, error }, { data: cs, error: cErr }] = await Promise.all([
+      supabase.from('decks').select('id, user_id, name, is_public, cover_card_id, cover_image_url').eq('id', id).maybeSingle(),
+      supabase.from('deck_cards').select('*').eq('deck_id', id).order('created_at'),
+    ])
+    if (error || cErr) throw error ?? cErr
+    // Apagado agora, a tela já tem algo mais novo, trocou de deck ou entrou em edição enquanto lia
+    if (!d || writing.current > 0 || seq !== writeSeq.current || isStale()) return
+    setDeck(prev => keepIfSame(prev, d))
+    setCards(prev => keepIfSame(prev, cs ?? []))
+  }
+  useAutoRefresh(refreshDeck, {
+    key: id,
+    enabled: status === 'ready',
+    paused: editingName || coverOpen || confirmDelete || deleting || zoomId != null,
+  })
+
   async function addCard(prefill) {
-    const { card, isNew, error } = await addCardToDeck(id, cards, prefill)
+    const { card, isNew, error } = await tracked(() => addCardToDeck(id, cards, prefill))
     if (error) { flash(`Não foi possível adicionar a carta. ${error}`); return }
     setCards(prev => isNew ? [...prev, card] : prev.map(c => c.id === card.id ? card : c))
     flash(`${card.name} adicionada (${card.quantity}×).`)
@@ -101,14 +132,14 @@ export default function DeckDetailPage() {
     const next = card.quantity + delta
     const previous = cards
     setCards(prev => next < 1 ? prev.filter(c => c.id !== card.id) : prev.map(c => c.id === card.id ? { ...c, quantity: next } : c))
-    const err = await setCardQuantity(card.id, next)
+    const err = await tracked(() => setCardQuantity(card.id, next))
     if (err) { setCards(previous); flash(`Não foi possível alterar a quantidade. ${err}`) }
   }
 
   async function chooseCover(card) {
     // Clicar na capa atual volta para a escolha automática
     const nextId = deck.cover_card_id === card.id ? null : card.id
-    const err = await setCover(id, nextId)
+    const err = await tracked(() => setCover(id, nextId))
     if (err) { flash(`Não foi possível trocar a capa. ${err}`); return }
     setDeck(prev => ({ ...prev, cover_card_id: nextId }))
   }
@@ -117,7 +148,7 @@ export default function DeckDetailPage() {
     setEditingName(false)
     const trimmed = nameInput.trim()
     if (!trimmed || trimmed === deck.name) return
-    const err = await renameDeck(id, trimmed)
+    const err = await tracked(() => renameDeck(id, trimmed))
     if (err) { flash(`Não foi possível renomear. ${err}`); return }
     setDeck(prev => ({ ...prev, name: trimmed }))
   }
@@ -274,7 +305,7 @@ export default function DeckDetailPage() {
       <ConfirmDialog {...visibility.dialogProps} />
       {coverOpen && (
         <DeckCoverDialog userId={session.user.id} deck={deck} cards={cards}
-          onSaved={change => { setDeck(prev => ({ ...prev, ...change })); setCoverOpen(false); flash(Object.values(change)[0] ? 'Capa atualizada.' : 'Removido da capa.') }}
+          onSaved={change => { writeSeq.current++; setDeck(prev => ({ ...prev, ...change })); setCoverOpen(false); flash(Object.values(change)[0] ? 'Capa atualizada.' : 'Removido da capa.') }}
           onClose={() => setCoverOpen(false)} />
       )}
       <ConfirmDialog open={confirmDelete} danger title="Excluir este deck?"

@@ -7,6 +7,8 @@ import { deleteFichario, EXCESSO, POKEDEX_EXTRA } from '../lib/ficharios'
 import { likeCounts } from '../lib/social'
 import RecentFeed from '../components/RecentFeed'
 import Deckbox from '../components/Deckbox'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { keepIfSame } from '../lib/collectionEvents'
 
 // Fichários internos começam com "__" (ex.: __pokedex_extra__). No LIKE o "_" é coringa
 // de um caractere, então precisa de escape: sem ele, '__%' escondia todo nome com 2+ letras.
@@ -48,19 +50,25 @@ export default function FichariosPage() {
   const [fichLikes, setFichLikes] = useState(new Map()) // id → curtidas
   const [publicDecks, setPublicDecks] = useState({ status: 'idle', list: [], likes: new Map() })
 
+  // silent: releitura automática (sem aviso de erro a cada 15 s)
+  async function loadMine({ silent = false, isStale = () => false } = {}) {
+    const { data, error } = await supabase
+      .from('ficharios')
+      .select('id, name, is_public, cols, rows, created_at')
+      .eq('user_id', session.user.id)
+      .not('name', 'like', INTERNAL_NAME_PATTERN)
+      .order('created_at', { ascending: false })
+    if (isStale()) return
+    if (error) { if (!silent) setListError(`Não foi possível carregar seus fichários. ${error.message}`) }
+    else setFicharios(prev => keepIfSame(prev, data || []))
+  }
+
   useEffect(() => {
-    async function load() {
-      const { data, error } = await supabase
-        .from('ficharios')
-        .select('id, name, is_public, cols, rows, created_at')
-        .eq('user_id', session.user.id)
-        .not('name', 'like', INTERNAL_NAME_PATTERN)
-        .order('created_at', { ascending: false })
-      if (error) setListError(`Não foi possível carregar seus fichários. ${error.message}`)
-      else setFicharios(data || [])
-    }
-    load().finally(() => setLoading(false))
+    loadMine().finally(() => setLoading(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recarrega só ao trocar de usuário
   }, [session.user.id])
+  // Relê a cada 15 s; parado durante uma exclusão
+  useAutoRefresh(({ isStale }) => loadMine({ silent: true, isStale }), { key: session.user.id, paused: !!pendingDelete || !!deletingId })
 
   useEffect(() => {
     if (tab !== 'explorar') return

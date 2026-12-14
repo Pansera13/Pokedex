@@ -8,6 +8,7 @@ import CameraScanner from '../components/CameraScanner'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 import { usePreloadImages } from '../hooks/usePreloadImages'
+import { usePokedexCards } from '../hooks/usePokedexCards'
 import { cardThumb } from '../lib/images'
 import { PLACEHOLDER_URL } from '../lib/supabase'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
@@ -103,9 +104,7 @@ export default function MobileGalleryPage() {
   const { session } = useAuth()
   const [userSettings, updateUserSettings] = useUserSettings(session?.user?.id)
   const [searchParams, setSearchParams] = useSearchParams()
-  const [cardMap, setCardMap] = useState({})
-  const [collections, setCollections] = useState([])
-  const [loading, setLoading] = useState(true)
+  const { cardMap, collections, loading } = usePokedexCards(session.user.id) // relê a cada 15 s
   const [showFilters, setShowFilters] = useState(false)
   const contentRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
@@ -244,23 +243,6 @@ export default function MobileGalleryPage() {
   const GAP = 8
   const cardWidth = containerWidth > 0 ? (containerWidth - binderChromeW(1) - GAP * (cols - 1)) / cols : 0
   const cardHeight = cardWidth * CARD_RATIO
-
-  useEffect(() => {
-    async function load() {
-      const { data } = await supabase.from('cards').select('pokemon_id, image_url, collection, is_featured')
-      const map = {}
-      const colSet = new Set()
-      data?.forEach(c => {
-        if (c.collection) colSet.add(c.collection)
-        if (c.is_featured) map[c.pokemon_id] = { imageUrl: c.image_url, collection: c.collection }
-        else if (!map[c.pokemon_id]) map[c.pokemon_id] = { imageUrl: null, collection: c.collection }
-      })
-      setCardMap(map)
-      setCollections([...colSet].sort())
-      setLoading(false)
-    }
-    load()
-  }, [])
 
   const minNum = parseInt(searchParams.get('min') || '1')
   const maxNum = parseInt(searchParams.get('max') || '1025')

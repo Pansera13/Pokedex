@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import CardSearch from './CardSearch'
@@ -7,38 +7,33 @@ import ThemeToggle from './ThemeToggle'
 import { useCardSearchTarget } from '../contexts/CardSearchTarget'
 import { useAuth } from '../contexts/AuthContext'
 import { tradeActionCount, TRADES_CHANGED } from '../lib/trades'
-
-const TRADE_POLL_MS = 60_000
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 // Quantas trocas pedem uma ação minha (proposta nova recebida ou troca aceita esperando minha confirmação)
 function useTradeCount(pathname) {
   const { session } = useAuth()
   const userId = session?.user?.id
   const [count, setCount] = useState(0)
-  const refreshRef = useRef(() => {})
-  useEffect(() => {
-    if (!userId) { setCount(0); return }
-    let cancelled = false
-    let seq = 0
-    const refresh = () => {
-      if (document.visibilityState === 'hidden') return // aba oculta: não consulta
-      const n = ++seq
-      tradeActionCount(userId).then(c => { if (!cancelled && n === seq && c != null) setCount(c) })
-    }
-    refreshRef.current = refresh
-    refresh()
-    const timer = setInterval(refresh, TRADE_POLL_MS)
-    window.addEventListener(TRADES_CHANGED, refresh)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-      window.removeEventListener(TRADES_CHANGED, refresh)
-      document.removeEventListener('visibilitychange', refresh)
-    }
+  const seq = useRef(0)
+  // Só a resposta mais recente vale; erro (null) mantém o número anterior
+  const refresh = useCallback(async (isStale = () => false) => {
+    if (!userId) return
+    const n = ++seq.current
+    const c = await tradeActionCount(userId)
+    if (n === seq.current && c != null && !isStale()) setCount(c)
   }, [userId])
-  // Trocar de página só pede uma atualização (não recria o intervalo)
-  useEffect(() => { refreshRef.current() }, [pathname])
+
+  useEffect(() => { if (!userId) setCount(0) }, [userId])
+  // Ao trocar de página ou de usuário: atualiza na hora
+  useEffect(() => { refresh() }, [refresh, pathname])
+  // Ação nas Trocas (aceitar, confirmar…): atualiza na hora
+  useEffect(() => {
+    const onChange = () => refresh()
+    window.addEventListener(TRADES_CHANGED, onChange)
+    return () => window.removeEventListener(TRADES_CHANGED, onChange)
+  }, [refresh])
+  // A cada 15 s, com a mesma regra das telas (aba escondida não consulta)
+  useAutoRefresh(({ isStale }) => refresh(isStale), { enabled: !!userId, key: userId ?? '' })
   return count
 }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
@@ -6,12 +6,17 @@ import CardList from '../components/CardList'
 import CardForm from '../components/CardForm'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getCardPrices, getRates, unitValue } from '../lib/prices'
+import { useAuth } from '../contexts/AuthContext'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { notifyCollectionChanged, keepIfSame } from '../lib/collectionEvents'
 
 export default function PokemonDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const pokemonId = parseInt(id)
+  const { session } = useAuth()
+  const userId = session.user.id
   const pokemon = pokemonData.find(p => p.id === pokemonId)
 
   const [cards, setCards] = useState([])
@@ -45,24 +50,42 @@ export default function PokemonDetailPage() {
   }, [valueKey])
   const [pendingDelete, setPendingDelete] = useState(null) // carta aguardando confirmação de exclusão
   const [deleting, setDeleting] = useState(false)
+  const [featuring, setFeaturing] = useState(false) // troca de destaque (duas gravações seguidas)
 
   function flash(msg) {
     setErrorMsg(msg)
     setTimeout(() => setErrorMsg(''), 5000)
   }
 
-  const loadCards = async () => {
+  // silent: releitura automática (falha de rede não mostra aviso a cada 15 s)
+  // Só a leitura mais recente vale: uma releitura antiga não sobrescreve o resultado de depois de salvar
+  const loadSeq = useRef(0)
+  const loadCards = async ({ silent = false, isStale = () => false } = {}) => {
+    const n = ++loadSeq.current
     const { data, error } = await supabase
       .from('cards')
       .select('*')
+      .eq('user_id', userId) // o banco também deixa ler cartas de perfis públicos
       .eq('pokemon_id', pokemonId)
       .order('created_at', { ascending: true })
-    if (error) flash(`Não foi possível carregar as cartas. ${error.message}`)
-    else setCards(data ?? [])
+    if (n !== loadSeq.current || isStale()) return
+    if (error) { if (!silent) flash(`Não foi possível carregar as cartas. ${error.message}`) }
+    else setCards(prev => keepIfSame(prev, data ?? []))
     setLoading(false)
   }
 
-  useEffect(() => { loadCards() }, [pokemonId])
+  useEffect(() => { loadCards() }, [pokemonId, userId])
+  // Relê a cada 15 s; parado com o formulário aberto ou durante uma exclusão
+  useAutoRefresh(({ isStale }) => loadCards({ silent: true, isStale }), {
+    key: `${userId}:${pokemonId}`,
+    paused: showForm || !!pendingDelete || deleting || featuring,
+  })
+
+  // Depois de gravar: relê esta tela e avisa as outras abertas (galeria, perfil, sets)
+  const afterWrite = () => {
+    loadCards()
+    notifyCollectionChanged()
+  }
 
   // Devolve a mensagem de erro (o formulário continua aberto) ou null quando salvou
   const handleSave = async (formData, cardId) => {
@@ -77,11 +100,16 @@ export default function PokemonDetailPage() {
     setShowForm(false)
     setEditingCard(null)
     setPrefill(null)
-    loadCards()
+    afterWrite()
     return null
   }
 
   const handleSetFeatured = async (cardId) => {
+    setFeaturing(true) // a releitura não mostra o Pokémon sem destaque entre as duas gravações
+    try { await swapFeatured(cardId) } finally { setFeaturing(false) }
+  }
+
+  const swapFeatured = async (cardId) => {
     const previous = cards.find(c => c.is_featured)
     const { error: clearErr } = await supabase.from('cards').update({ is_featured: false }).eq('pokemon_id', pokemonId)
     if (clearErr) { flash(`Não foi possível trocar o destaque. ${clearErr.message}`); return }
@@ -91,7 +119,7 @@ export default function PokemonDetailPage() {
       if (previous) await supabase.from('cards').update({ is_featured: true }).eq('id', previous.id)
       flash(`Não foi possível trocar o destaque. ${error?.message ?? ''}`)
     }
-    loadCards()
+    afterWrite()
   }
 
   const handleDelete = async () => {
@@ -119,7 +147,7 @@ export default function PokemonDetailPage() {
     }
     setDeleting(false)
     setPendingDelete(null)
-    loadCards()
+    afterWrite()
   }
 
   if (!pokemon) {

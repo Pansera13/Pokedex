@@ -8,6 +8,8 @@ import { listWishlist, getWishlistSettings, addToWishlist, removeFromWishlist, s
 import { cardThumb } from '../lib/images'
 import CardZoomViewer from '../components/CardZoomViewer'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { keepIfSame } from '../lib/collectionEvents'
 
 const BTN = 'text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300'
 const SMALL_BTN = 'text-xs px-2 py-1 min-h-8 rounded-lg border transition-colors'
@@ -89,6 +91,12 @@ export default function WishlistPage() {
     return () => { cancelled = true; window.removeEventListener(WISHLIST_CHANGED, reload) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- flash só mexe em estado local
   }, [isOwner, userId])
+
+  // Relê a cada 15 s (sem aviso de erro); parado enquanto uma observação é editada ou uma remoção é confirmada
+  useAutoRefresh(async ({ isStale }) => {
+    const { items: list, error } = await listWishlist(userId)
+    if (!error && !isStale()) setItems(prev => keepIfSame(prev, list))
+  }, { enabled: !!userId, key: userId ?? '', paused: !!editingNote || !!pendingRemove })
 
   const visibility = useFicharioVisibility({
     ficharioId: isOwner ? settings?.id : null,

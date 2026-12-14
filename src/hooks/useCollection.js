@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
 import { safeQuantity, tcgdexRefOf } from '../lib/prices'
 import { pokemonNameById, pokemonIdFromName } from '../lib/pokemonNames'
+import { keepIfSame } from '../lib/collectionEvents'
+import { useAutoRefresh } from './useAutoRefresh'
 
 const pokemonById = pokemonNameById
 // Pokémon de um espaço sem pokemon_id: observação no formato "Bulbasaur · 166/165"
@@ -76,5 +78,12 @@ export function useCollection(userId) {
       .catch(err => { if (!cancelled) setState({ status: 'error', items: [], message: err.message }) })
     return () => { cancelled = true }
   }, [userId])
+
+  // Relê a cada 15 s: valor, estatísticas, medalhas e sets acompanham cartas novas sem recarregar a página.
+  // Falha passageira mantém o que já está na tela
+  useAutoRefresh(async ({ isStale }) => {
+    const items = await loadCollection(userId)
+    if (!isStale()) setState(prev => keepIfSame(prev, { status: 'ok', items }))
+  }, { enabled: !!userId, key: userId ?? '' })
   return state
 }

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { listMyDecks, createDeck } from '../lib/decks'
 import Deckbox from '../components/Deckbox'
+import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { keepIfSame } from '../lib/collectionEvents'
 
 export default function DecksPage() {
   const navigate = useNavigate()
@@ -21,6 +23,12 @@ export default function DecksPage() {
     })
     return () => { cancelled = true }
   }, [session.user.id])
+
+  // Relê a cada 15 s (sem aviso de erro: falha passageira tenta de novo no próximo ciclo); parado ao criar um deck
+  useAutoRefresh(async ({ isStale }) => {
+    const { decks: list, error: err } = await listMyDecks(session.user.id)
+    if (!err && !isStale()) setDecks(prev => keepIfSame(prev, list))
+  }, { key: session.user.id, paused: creating })
 
   async function handleCreate(e) {
     e.preventDefault()

@@ -47,20 +47,32 @@ export function AuthProvider({ children }) {
       }
     }
 
+    // O Supabase avisa SIGNED_IN toda vez que a aba volta a ficar visível, mesmo já logado.
+    // O perfil só é relido quando o usuário muda de verdade, e a sessão só é trocada quando o token muda
+    // (senão o app inteiro se redesenha e relê o perfil a cada troca de aba)
+    let profileUserId = null
+    const sameSession = (a, b) => a?.access_token === b?.access_token && a?.user?.id === b?.user?.id
+    const applySession = next => setSession(prev => (sameSession(prev, next) ? prev : next))
+
     supabase.auth.getSession()
       .then(async ({ data: { session } }) => {
-        setSession(session)
-        if (session?.user) setProfile(await safeLoadProfile(session.user))
+        applySession(session)
+        if (session?.user) {
+          profileUserId = session.user.id
+          setProfile(await safeLoadProfile(session.user))
+        }
       })
       .catch(err => console.warn('Não foi possível recuperar a sessão:', err))
       .finally(() => setLoading(false))
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      setSession(session)
-      if (event === 'SIGNED_IN' && session?.user) {
+      applySession(session)
+      if (event === 'SIGNED_IN' && session?.user && session.user.id !== profileUserId) {
+        profileUserId = session.user.id
         setProfile(await safeLoadProfile(session.user))
       }
       if (event === 'SIGNED_OUT') {
+        profileUserId = null
         setProfile(null)
       }
     })
