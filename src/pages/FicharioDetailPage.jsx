@@ -13,7 +13,9 @@ import { CommentsButton } from '../components/Comments'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { keepIfSame, notifyCollectionChanged } from '../lib/collectionEvents'
-import { deleteFichario, EXCESSO, INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
+import { useExcessFilters } from '../components/useExcessFilters'
+import { loadBinderPages } from '../lib/binderPages'
+import { POKEDEX_EXTRA, deleteFichario, EXCESSO, INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
 import pokemonData from '../data/pokemon.json'
 import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
 import { findCardsByName, findCardsByNumber, parseCardNumber, getCardDetails, fetchCardVariants } from '../lib/tcgdex'
@@ -533,7 +535,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const id = idProp ?? params.id
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const mode = searchParams.get('mode') || 'pc'
+  const mode = searchParams.get('mode') || (window.matchMedia('(max-width: 767px)').matches ? 'mobile' : 'pc')
   const isPC = mode !== 'mobile'
   const { session, loading: authLoading } = useAuth()
 
@@ -556,18 +558,20 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const [editingName, setEditingName] = useState(false)
   const [nameInput, setNameInput] = useState('')
 
-  const isOwner = !!session?.user?.id && fichario?.user_id === session.user.id
+  const isPokedex = fichario?.name === POKEDEX_EXTRA
+  const isOwner = !isPokedex && !!session?.user?.id && fichario?.user_id === session.user.id
   const isInternal = isInternalName(fichario?.name)
   const isExcess = fichario?.name === EXCESSO
   const canRename = isOwner && !isInternal
   const [ownerName, setOwnerName] = useState(null)
-  const displayName = !isInternal
+  const displayName = isPokedex ? 'Pokédex' : !isInternal
     ? fichario?.name
     : (isExcess && !isOwner && ownerName) ? `Excesso de ${ownerName}` : (INTERNAL_LABELS[fichario?.name] ?? 'Fichário')
   const cols = fichario?.cols ?? 3
   const rows = fichario?.rows ?? 3
   const perView = isPC ? 2 : 1
-  const totalPages = Math.ceil(folhas.length / perView)
+  const filters = useExcessFilters(isExcess, folhas, cols * rows, setCurrentPage)
+  const totalPages = Math.ceil(filters.pages.length / perView)
   const page = Math.min(Math.max(currentPage, 1), totalPages || 1)
   const firstFi = (page - 1) * perView
   const { valid: rectValid } = validateRect(selected, cols)
@@ -602,6 +606,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     if (authLoading) return
     let cancelled = false // resposta de um fichário anterior não sobrescreve o atual
     setLoading(true)
+    setCurrentPage(1)
+    setOpenSlot(null)
     setNotFound(false)
     setLoadError('')
     setOwnerName(null)
@@ -615,17 +621,13 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       if (fichErr) throw fichErr
       if (cancelled) return
       if (!fich || (!fich.is_public && fich.user_id !== session?.user?.id)) { setNotFound(true); return }
-      const { data: fl, error: folhasErr } = await supabase
-        .from('folhas')
-        .select('id, position, slots')
-        .eq('fichario_id', id)
-        .order('position', { ascending: true })
-      if (folhasErr) throw folhasErr
+      const pages = await loadBinderPages(fich)
       if (cancelled) return
+      if (!pages) { setNotFound(true); return }
       setFichario(fich)
-      setFolhas(fl || [])
+      setFolhas(pages)
       // Nome do dono para visitantes logados ("Excesso de <nome>"); profiles só é legível por quem está logado
-      if (session?.user && fich.user_id !== session.user.id) {
+      if (fich.name === EXCESSO && session?.user && fich.user_id !== session.user.id) {
         const { data: prof } = await supabase.from('profiles').select('display_name').eq('id', fich.user_id).maybeSingle()
         if (!cancelled) setOwnerName(prof?.display_name ?? null)
       }
@@ -709,6 +711,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   // Busca do menu no Excesso: a carta escolhida vai para o primeiro espaço vazio (cria folha se precisar)
   // e o espaço abre já preenchido, para ajustar a quantidade e salvar
   async function addCardToExcess(prefill) {
+    if (filters.active) filters.clear()
     let fi = -1
     let idx = -1
     for (let f = 0; f < folhas.length && fi < 0; f++) {
@@ -729,7 +732,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   // Valor do fichário: soma de cada espaço com carta (manual ou preço de mercado) × quantidade
   // Sem tcgdex_id salvo, usa o id lido da imagem oficial da TCGdex
-  const valuedSlots = folhas.flatMap(f => f.slots.filter(sl => sl && (tcgdexRefOf(sl) || sl.manual_value_brl != null)))
+  const valuedSlots = isPokedex ? [] : folhas.flatMap(f => f.slots.filter(sl => sl && (tcgdexRefOf(sl) || sl.manual_value_brl != null)))
     .map(sl => ({ tcgdex_id: tcgdexRefOf(sl), manual_value_brl: sl.manual_value_brl, quantity: isExcess ? (sl.quantity ?? 1) : 1 }))
   const valueKey = valuedSlots.map(v => `${v.tcgdex_id}:${v.manual_value_brl}:${v.quantity}`).join('|')
   const [binderValue, setBinderValue] = useState(null)
@@ -774,22 +777,22 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   async function refreshFolhas({ isStale }) {
     if (writing.current > 0) return
     const seq = writeSeq.current
-    const { data, error } = await supabase.from('folhas').select('id, position, slots').eq('fichario_id', id).order('position', { ascending: true })
-    if (error) throw error
+    const data = await loadBinderPages(fichario)
     // A tela já tem uma versão mais nova, trocou de fichário ou entrou em edição enquanto lia
     if (writing.current > 0 || seq !== writeSeq.current || isStale()) return
-    setFolhas(prev => keepIfSame(prev, data ?? []))
+    if (!data) { setNotFound(true); return }
+    setFolhas(prev => keepIfSame(prev, data))
   }
   useAutoRefresh(refreshFolhas, {
     key: id,
-    enabled: !!fichario && !loading && !notFound && !loadError,
+    enabled: fichario?.id === id && !loading && !notFound && !loadError,
     // Parado enquanto um espaço está aberto ou o fichário está sendo editado (não desfaz nada que não foi salvo)
     paused: !!openSlot || mergeMode || unmergeMode || editingName || addingFolha || deletingFolha || confirmDelete,
   })
 
   function handleSlotClick(fi, idx) {
     const slot = folhas[fi]?.slots[idx]
-    if (!slot) return
+    if (!slot || (isPokedex && !slot.image_url)) return
 
     if (mergeMode && isOwner) {
       // A mesclagem vale para uma folha por vez: clicar na outra recomeça a seleção
@@ -924,7 +927,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   // ── Reusable sub-elements ─────────────────────────────────────────────────
 
-  const mergeControls = isOwner && folhas.length > 0 && (
+  const mergeControls = isOwner && !filters.active && folhas.length > 0 && (
     <div className="flex items-center gap-2 flex-wrap ml-auto">
       {!mergeMode && !unmergeMode && (
         <>
@@ -967,7 +970,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const gridStyle = { gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridTemplateRows: `repeat(${rows}, ${cardH}px)`, gap: `${GAP}px` }
 
   function renderFolha(fi, side) {
-    const folha = folhas[fi]
+    const folha = filters.pages[fi]
     // Lado direito sem folha (quantidade ímpar): página em branco, só para fechar o visual
     if (!folha) return (
       <BinderPage side={side} label="sem folha">
@@ -976,14 +979,14 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         </div>
       </BinderPage>
     )
-    const actions = isOwner && (
+    const actions = isOwner && !filters.active && (
       <button onClick={() => handleDeleteFolha(fi)} disabled={deletingFolha} title="Excluir folha"
         className="px-1.5 rounded text-white/60 hover:text-red-300 hover:bg-white/10 transition-colors disabled:opacity-40">
         Excluir
       </button>
     )
     return (
-      <BinderPage side={side} label={`Folha ${fi + 1}`} actions={actions}>
+      <BinderPage side={side} label={filters.active ? `Resultados · ${fi + 1}` : `Folha ${fi + 1}`} actions={actions}>
         <div className="grid" style={gridStyle}>
           {folha.slots.map((slot, idx) => {
             if (slot === null) return null
@@ -995,7 +998,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
             return (
               <button
                 key={idx}
-                onClick={() => handleSlotClick(fi, idx)}
+                aria-label={filters.active ? `Folha ${slot.source.fi + 1}, espaço ${slot.source.idx + 1}` : undefined}
+                onClick={() => filters.active ? handleSlotClick(slot.source.fi, slot.source.idx) : handleSlotClick(fi, idx)}
                 style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}` }}
                 className={[
                   'rounded-lg border-2 transition-all relative overflow-hidden',
@@ -1010,9 +1014,12 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
                 ].filter(Boolean).join(' ')}
               >
                 {hasImage ? (
-                  <img src={slot.image_url} alt="" className="absolute inset-0 w-full h-full object-contain" />
+                  <img src={slot.image_url} alt={slot.name ?? ''} className="absolute inset-0 w-full h-full object-contain" />
                 ) : (
                   <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-black/5 dark:border-white/5'}`} />
+                )}
+                {isPokedex && hasImage && isOccupied && (
+                  <span className="absolute top-1 right-1 rounded-full bg-green-600 px-1 text-xs text-white">✓</span>
                 )}
                 {isExcess && (slot.quantity ?? 1) > 1 && (
                   <span className="absolute bottom-1 right-1 min-w-6 px-1.5 py-0.5 rounded-full bg-violet-600 text-white text-xs font-bold leading-none shadow dark:bg-violet-500">
@@ -1039,14 +1046,14 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   const pagination = totalPages > 0 && (
     <div className="shrink-0 flex flex-col gap-1">
-      <div className="superficie-vidro border border-white/70 rounded-xl flex items-center justify-center gap-3 py-2 px-4 dark:border-white/10 backdrop-blur-md">
-        <button onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={page <= 1}
-          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
+      <div className="superficie-vidro border border-white/70 rounded-xl flex flex-wrap items-center justify-center gap-2 py-2 px-2 dark:border-white/10 backdrop-blur-md">
+        <button onClick={() => setCurrentPage(Math.max(page - 1, 1))} disabled={page <= 1}
+          className="px-2 sm:px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
           ◀ Anterior
         </button>
         <form onSubmit={e => { e.preventDefault(); const v = parseInt(e.target.elements.p.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }} className="flex items-center gap-2">
-          <span className="text-sm text-gray-500 dark:text-gray-400">{isPC ? 'Páginas' : 'Folha'}</span>
-          <input name="p" type="number" min="1" max={totalPages} value={page} key={page}
+          <span className="text-sm text-gray-500 dark:text-gray-400">{isPC ? 'Páginas' : ''}</span>
+          <input name="p" aria-label="Página" type="number" min="1" max={totalPages} value={page} key={page}
             onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(v) }}
             onBlur={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }}
             onWheel={e => e.target.blur()}
@@ -1054,14 +1061,14 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
           <span className="text-sm text-gray-500 dark:text-gray-400">de {totalPages}</span>
         </form>
         <button onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={page >= totalPages}
-          className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
+          className="px-2 sm:px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
           Próxima ▶
         </button>
       </div>
     </div>
   )
 
-  const addBtn = isOwner && (
+  const addBtn = isOwner && !filters.active && (
     <button onClick={handleAddFolha} disabled={addingFolha}
       className="shrink-0 w-full py-3 border-2 border-dashed border-violet-200 rounded-2xl text-violet-500 font-semibold hover:border-violet-400 hover:text-violet-700 active:scale-95 transition-all disabled:opacity-50 dark:border-violet-400/40 dark:text-violet-400 dark:hover:text-violet-300">
       {addingFolha ? 'Adicionando…' : '+ Adicionar folha'}
@@ -1072,7 +1079,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   if (isPC) return (
     <div className="h-full overflow-hidden flex flex-col bg-por-do-sol">
       <header className="shrink-0 superficie-vidro shadow-sm backdrop-blur-md">
-        <div className="px-4 py-3 flex items-center gap-3">
+        <div className="px-3 py-3 flex flex-wrap items-center gap-2">
           <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-gray-400 hover:text-gray-600 transition-colors text-sm dark:text-gray-500 dark:hover:text-gray-300">← Voltar</button>
           {isOwner && editingName ? (
             <input
@@ -1113,13 +1120,15 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div className="shrink-0 superficie-vidro border border-white/70 rounded-xl px-4 py-2.5 flex items-center gap-4 flex-wrap dark:border-white/10 backdrop-blur-md">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato de cada folha:</span>
           <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} = {cols * rows} espaços · definido na criação</span>
-          {valueBadge}
+          {!filters.active && valueBadge}
+          {!mergeMode && !unmergeMode && filters.controls}
           {mergeControls}
         </div>
 
+        {!mergeMode && !unmergeMode && filters.panel}
         {totalPages === 0 ? (
           <div className="flex-1 flex items-center justify-center">
-            <p className="text-gray-400 text-sm dark:text-gray-500">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
+            <p className="text-gray-400 text-sm dark:text-gray-500">{filters.active ? 'Nenhum espaço encontrado com esses filtros.' : isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
           </div>
         ) : (
           <div ref={areaRef} className="flex-1 min-h-0 overflow-auto">
@@ -1147,7 +1156,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         onConfirm={handleDeleteFichario}
         onCancel={() => setConfirmDelete(false)}
       />
-      {openSlotData && (
+      {isPokedex && openSlotData?.image_url && <CardZoomViewer src={openSlotData.image_url} alt={openSlotData.name} onClose={() => setOpenSlot(null)} />}
+      {!isPokedex && openSlotData && (
         <SlotModal
           slot={openSlotData}
           slotIdx={openSlot.idx}
@@ -1168,7 +1178,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   return (
     <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
-        <div className="px-4 py-3 flex items-center gap-3">
+        <div className="px-3 py-3 flex flex-wrap items-center gap-2">
           <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
           {isOwner && editingName ? (
             <input
@@ -1181,7 +1191,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
             />
           ) : (
             <h1
-              className={`text-lg font-bold text-gray-900 flex-1 text-center truncate dark:text-gray-100 ${canRename ? 'cursor-pointer' : ''}`}
+              className={`text-lg font-bold text-gray-900 flex-1 min-w-20 text-center truncate dark:text-gray-100 ${canRename ? 'cursor-pointer' : ''}`}
               onClick={canRename ? startRename : undefined}
               title={canRename ? 'Toque para renomear' : undefined}
             >
@@ -1206,15 +1216,17 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>
           <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} (fixo)</span>
-          {valueBadge}
+          {!filters.active && valueBadge}
+          {!mergeMode && !unmergeMode && filters.controls}
           {mergeControls}
         </div>
       </header>
 
+      {!mergeMode && !unmergeMode && filters.panel}
       <div ref={areaRef} className="flex-1 p-2">
         {totalPages === 0 ? (
           <div className="flex items-center justify-center py-20">
-            <p className="text-gray-400 text-sm dark:text-gray-500">{isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
+            <p className="text-gray-400 text-sm dark:text-gray-500">{filters.active ? 'Nenhum espaço encontrado com esses filtros.' : isOwner ? 'Adicione a primeira folha abaixo.' : 'Nenhuma folha ainda.'}</p>
           </div>
         ) : <div className="flex justify-center-safe">{binderView}</div>}
       </div>
@@ -1240,7 +1252,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         onConfirm={handleDeleteFichario}
         onCancel={() => setConfirmDelete(false)}
       />
-      {openSlotData && (
+      {isPokedex && openSlotData?.image_url && <CardZoomViewer src={openSlotData.image_url} alt={openSlotData.name} onClose={() => setOpenSlot(null)} />}
+      {!isPokedex && openSlotData && (
         <SlotModal
           slot={openSlotData}
           slotIdx={openSlot.idx}

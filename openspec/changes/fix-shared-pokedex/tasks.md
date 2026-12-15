@@ -1,0 +1,3 @@
+- [x] Preparar a consulta restrita e a visualização em PC e celular.
+- [x] Validar build e navegação com dados simulados.
+- [ ] Validar a função SQL em ambiente de teste antes de publicar.

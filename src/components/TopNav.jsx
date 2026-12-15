@@ -91,7 +91,7 @@ export default function TopNav() {
 
   return (
     <nav aria-label="Navegação principal" className="shrink-0 z-30 superficie-vidro shadow-sm backdrop-blur-md border-b border-white/60 dark:border-white/10">
-      <div className="px-2 sm:px-4 py-2 flex items-center gap-1 sm:gap-2">
+      <div className="px-2 sm:px-4 py-2 flex flex-wrap items-center gap-1 sm:gap-2">
         <NavLink to="/" aria-label="Pokédex TCG — início" className="flex items-center gap-2 mr-1 md:mr-2 shrink-0 text-base font-bold text-gray-900 dark:text-gray-100">
           <img src="/logo.webp" alt="" width="32" height="32" className="w-8 h-8 rounded-full shadow-sm" />
           <span className="hidden md:inline">Pokédex TCG</span>

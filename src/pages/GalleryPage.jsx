@@ -221,6 +221,7 @@ export default function GalleryPage() {
     isPublic: extraIsPublic,
     onSaved: setExtraIsPublic,
     nome: 'sua Pokédex',
+    publicMessage: 'Qualquer pessoa com o link poderá ver as cartas em destaque e as folhas extras, mesmo com seu perfil privado.',
     feminino: true,
   })
 

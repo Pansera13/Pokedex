@@ -1,0 +1,3 @@
+- [x] Reutilizar o painel e paginar resultados sem alterar as folhas.
+- [x] Conferir edição no espaço original e acesso público com respostas simuladas.
+- [x] Executar o build local.

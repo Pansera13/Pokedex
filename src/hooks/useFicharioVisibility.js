@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 // Troca público/privado de um fichário com confirmação dentro do app.
 // Só atualiza a tela depois que o banco confirma o novo valor.
 // table: 'ficharios' (padrão) ou 'decks' — ambas têm id + is_public
-export function useFicharioVisibility({ ficharioId, isPublic, onSaved, nome = 'este fichário', feminino = false, table = 'ficharios' }) {
+export function useFicharioVisibility({ ficharioId, isPublic, onSaved, nome = 'este fichário', feminino = false, publicMessage = 'Qualquer pessoa com o link poderá ver.', table = 'ficharios' }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -44,7 +44,7 @@ export function useFicharioVisibility({ ficharioId, isPublic, onSaved, nome = 'e
     error,
     title: `Tornar ${nome} ${next ? (feminino ? 'pública' : 'público') : (feminino ? 'privada' : 'privado')}?`,
     message: next
-      ? 'Qualquer pessoa com o link poderá ver.'
+      ? publicMessage
       : 'O link deixará de funcionar para outras pessoas.',
     confirmLabel: next ? `🌐 Tornar ${feminino ? 'pública' : 'público'}` : `🔒 Tornar ${feminino ? 'privada' : 'privado'}`,
     onConfirm: confirm,
