@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
+import { INTERNAL_LABELS, POKEDEX_EXTRA, isInternalName } from '../lib/ficharios'
 import { safeQuantity, tcgdexRefOf } from '../lib/prices'
 import { pokemonNameById, pokemonIdFromName } from '../lib/pokemonNames'
 import { keepIfSame } from '../lib/collectionEvents'
@@ -30,10 +30,11 @@ async function loadAllCards(userId) {
   }
 }
 
-async function loadCollection(userId) {
+async function loadCollection(userId, includePokedex) {
+  const binders = supabase.from('ficharios').select('id, name').eq('user_id', userId)
   const [cards, fichRes] = await Promise.all([
-    loadAllCards(userId),
-    supabase.from('ficharios').select('id, name').eq('user_id', userId),
+    includePokedex ? loadAllCards(userId) : [],
+    includePokedex ? binders : binders.neq('name', POKEDEX_EXTRA),
   ])
   if (fichRes.error) throw fichRes.error
 
@@ -67,23 +68,23 @@ async function loadCollection(userId) {
 }
 
 // { status: 'loading' | 'ok' | 'error', items, message }
-export function useCollection(userId) {
+export function useCollection(userId, { includePokedex = true } = {}) {
   const [state, setState] = useState({ status: 'loading', items: [] })
   useEffect(() => {
     if (!userId) { setState({ status: 'error', items: [], message: 'Entre na sua conta para ver a coleção.' }); return }
     let cancelled = false
     setState({ status: 'loading', items: [] })
-    loadCollection(userId)
+    loadCollection(userId, includePokedex)
       .then(items => { if (!cancelled) setState({ status: 'ok', items }) })
       .catch(err => { if (!cancelled) setState({ status: 'error', items: [], message: err.message }) })
     return () => { cancelled = true }
-  }, [userId])
+  }, [userId, includePokedex])
 
   // Relê a cada 15 s: valor, estatísticas, medalhas e sets acompanham cartas novas sem recarregar a página.
   // Falha passageira mantém o que já está na tela
   useAutoRefresh(async ({ isStale }) => {
-    const items = await loadCollection(userId)
+    const items = await loadCollection(userId, includePokedex)
     if (!isStale()) setState(prev => keepIfSame(prev, { status: 'ok', items }))
-  }, { enabled: !!userId, key: userId ?? '' })
+  }, { enabled: !!userId, key: `${userId}:${includePokedex}` })
   return state
 }

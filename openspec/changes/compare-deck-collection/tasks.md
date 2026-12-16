@@ -1,0 +1,4 @@
+- [x] Comparar por edição e quantidade, sem reutilizar cópias.
+- [x] Exibir situação por carta e total no detalhe do deck.
+- [x] Enviar faltantes pela inclusão em lote de desejos.
+- [x] Validar contagem, build, PC, celular, visitante e falha de leitura.
