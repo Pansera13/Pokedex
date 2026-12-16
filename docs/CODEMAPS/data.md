@@ -8,9 +8,10 @@ Esquema inferido das queries do app; não há migrations no repositório.
 profiles   id (= auth.users.id), display_name, avatar_url
 cards      id, user_id, pokemon_id, image_url, collection, language, rarity, notes, is_featured,
            tcgdex_id, manual_value_brl (numeric ≥ 0, R$)
+           após physical_cards.sql: condition, grading_company, grade, purchase_price_brl, purchase_date
 card_prices tcgdex_id (pk), eur_trend, usd_market, updated_at  — cache compartilhado de preços (24 h)
 ficharios  id, user_id, name, is_public, cols, rows, created_at
-folhas     id, fichario_id → ficharios.id, position, slots (jsonb)
+folhas     id, fichario_id → ficharios.id, position, slots (jsonb), slot_purchases (após physical_cards.sql)
 likes      id, user_id, target_type ('fichario'|'deck'), target_id, created_at — unique (user_id, target_type, target_id)
 comments   id, user_id, target_type, target_id, body (1–500), created_at
 trades     id, proposer_id, receiver_id, offer/request (jsonb de cartas), message, status (pending|accepted|declined|cancelled|completed),
@@ -21,6 +22,8 @@ wishlist_settings id (= user_id), is_public — lista pública: anon lê wishlis
 ```
 
 ## folhas.slots (jsonb, array de cols*rows)
+
+Após [physical_cards.sql](../sql/physical_cards.sql), cada espaço pode ter `condition`, `grading_company` e `grade`. Preço por cópia e data ficam em `slot_purchases`, por índice de espaço a partir de zero. As views `my_physical_cards` e `my_physical_pages` filtram pelo dono. Consultas públicas devem listar apenas as colunas permitidas. Atualizar o cliente antes de aplicar a migração.
 ```
 { occupied, colspan, rowspan, image_url, collection, language, rarity, notes, quantity?, pokemon_id?,
   tcgdex_id?, manual_value_brl? }

@@ -1,4 +1,5 @@
 import { formatBRL } from '../lib/prices'
+import { GradeBadge, Result } from './PhysicalCard'
 const LANGUAGE_LABELS = { JA: 'Japonês', PT_BR: 'PT-BR', KO: 'Coreano', EN: 'Inglês', OTHER: 'Outro' }
 const RARITY_LABELS = {
   COMMON: 'Comum', UNCOMMON: 'Incomum', RARE: 'Rara',
@@ -24,7 +25,8 @@ export default function CardList({ cards, onSetFeatured, onEdit, onDelete, value
             card.is_featured ? 'border-yellow-400 ring-1 ring-yellow-200 dark:ring-yellow-400/30' : 'border-gray-100 dark:border-white/10'
           }`}
         >
-          <div className="w-24 shrink-0">
+          <div className="relative w-20 sm:w-24 shrink-0">
+            <GradeBadge card={card} />
             {card.image_url ? (
               <img
                 src={card.image_url}
@@ -44,7 +46,10 @@ export default function CardList({ cards, onSetFeatured, onEdit, onDelete, value
                 ★ Destaque
               </span>
             )}
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+            <dl className="grid grid-cols-1 min-[440px]:grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-800 dark:text-gray-200">
+              {card.condition && <><dt>Estado</dt><dd>{card.condition}</dd></>}
+              {card.purchase_price_brl != null && <><dt>Preço pago</dt><dd>{formatBRL(card.purchase_price_brl)}</dd></>}
+              {card.purchase_date && <><dt>Compra</dt><dd>{card.purchase_date.split('-').reverse().join('/')}</dd></>}
               {card.id in values && (
                 <>
                   <dt className="text-gray-500 dark:text-gray-400">Valor</dt>
@@ -79,6 +84,7 @@ export default function CardList({ cards, onSetFeatured, onEdit, onDelete, value
                 </>
               )}
             </dl>
+            <Result current={values[card.id]} paid={card.purchase_price_brl} />
 
             <div className="flex flex-wrap gap-2 mt-3">
               {!card.is_featured && (

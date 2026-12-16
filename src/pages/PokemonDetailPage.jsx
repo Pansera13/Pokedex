@@ -5,7 +5,8 @@ import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
 import CardList from '../components/CardList'
 import CardForm from '../components/CardForm'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { getCardPrices, getRates, unitValue } from '../lib/prices'
+import { getCardPrices, getRates, unitValue, tcgdexRefOf } from '../lib/prices'
+import { missingView } from '../lib/physicalCard'
 import { useAuth } from '../contexts/AuthContext'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { notifyCollectionChanged, keepIfSame } from '../lib/collectionEvents'
@@ -38,13 +39,16 @@ export default function PokemonDetailPage() {
   const [values, setValues] = useState({}) // { [card.id]: valor em R$ }
 
   // Valor de cada carta: o manual tem prioridade; senão o preço de mercado da TCGdex em R$
-  const valueKey = cards.map(c => `${c.id}:${c.tcgdex_id}:${c.manual_value_brl}`).join('|')
+  const valueKey = cards.map(c => `${c.id}:${tcgdexRefOf(c)}:${c.manual_value_brl}`).join('|')
   useEffect(() => {
     if (!cards.length) { setValues({}); return }
     let cancelled = false
-    Promise.all([getCardPrices(cards.map(c => c.tcgdex_id)), getRates()]).then(([map, rates]) => {
-      if (!cancelled) setValues(Object.fromEntries(cards.map(c => [c.id, unitValue(c, map, rates)])))
-    }).catch(() => { if (!cancelled) setValues({}) })
+    const priced = cards.map(c => ({ ...c, tcgdex_id: tcgdexRefOf(c) }))
+    const apply = (map, rates) => {
+      if (!cancelled) setValues(Object.fromEntries(priced.map(c => [c.id, unitValue(c, map, rates)])))
+    }
+    Promise.all([getCardPrices(priced.map(c => c.tcgdex_id)), getRates()])
+      .then(([map, rates]) => apply(map, rates)).catch(() => apply(new Map(), null))
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula quando ids/valores mudam
   }, [valueKey])
@@ -62,12 +66,14 @@ export default function PokemonDetailPage() {
   const loadSeq = useRef(0)
   const loadCards = async ({ silent = false, isStale = () => false } = {}) => {
     const n = ++loadSeq.current
-    const { data, error } = await supabase
-      .from('cards')
+    const read = table => supabase
+      .from(table)
       .select('*')
       .eq('user_id', userId) // o banco também deixa ler cartas de perfis públicos
       .eq('pokemon_id', pokemonId)
       .order('created_at', { ascending: true })
+    const result = await read('my_physical_cards')
+    const { data, error } = missingView(result.error) ? await read('cards') : result
     if (n !== loadSeq.current || isStale()) return
     if (error) { if (!silent) flash(`Não foi possível carregar as cartas. ${error.message}`) }
     else setCards(prev => keepIfSame(prev, data ?? []))
@@ -96,6 +102,7 @@ export default function PokemonDetailPage() {
           pokemon_id: pokemonId,
           is_featured: cards.length === 0,
         }).select('id')
+    if (error?.code === 'PGRST204') return 'O banco ainda não foi atualizado para registrar os dados da carta física.'
     if (error || !data?.length) return error?.message ?? 'O banco não confirmou a gravação.'
     setShowForm(false)
     setEditingCard(null)

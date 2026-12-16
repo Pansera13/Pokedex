@@ -16,6 +16,8 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { keepIfSame, notifyCollectionChanged } from '../lib/collectionEvents'
 import { useExcessFilters } from '../components/useExcessFilters'
 import { loadBinderPages } from '../lib/binderPages'
+import { GradeBadge, PhysicalFields, usePhysicalCard } from '../components/PhysicalCard'
+import { pageUpdate } from '../lib/physicalCard'
 import { POKEDEX_EXTRA, deleteFichario, EXCESSO, INTERNAL_LABELS, isInternalName } from '../lib/ficharios'
 import pokemonData from '../data/pokemon.json'
 import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
@@ -66,13 +68,15 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
   const [notes, setNotes] = useState(slot.notes ?? '')
   const [quantity, setQuantity] = useState(String(slot.quantity ?? 1))
   const [pokemonName, setPokemonName] = useState(pokemonById.get(slot.pokemon_id) ?? '')
-  const [tcgdexId, setTcgdexId] = useState(slot.tcgdex_id ?? null)
+  const physical = usePhysicalCard(slot)
+  const [tcgdexId, setTcgdexId] = useState(tcgdexRefOf(slot))
   const [manualValue, setManualValue] = useState(slot.manual_value_brl != null ? String(slot.manual_value_brl) : '')
   const [reading, setReading] = useState('') // '' | 'lendo' | 'ok' | 'falhou'
   const [marketPrice, setMarketPrice] = useState(null)
 
   useEffect(() => {
-    if (!tcgdexId) { setMarketPrice(null); return }
+    setMarketPrice(null)
+    if (!tcgdexId) return
     let cancelled = false
     Promise.all([getCardPrices([tcgdexId]), getRates()]).then(([map, rates]) => {
       if (!cancelled) setMarketPrice(marketBrl(map.get(tcgdexId), rates))
@@ -220,6 +224,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     }
     const err = await onSave(slotIdx, {
       ...slot,
+      ...physical.data,
       occupied: true,
       image_url: imageUrl || null,
       collection: collection || null,
@@ -491,6 +496,9 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
             {isOwner && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{marketPrice != null ? `Preço de mercado: ${formatBRL(marketPrice)}. Deixe vazio para usar esse valor.` : 'Sem preço de mercado: informe o valor manualmente se quiser.'}</p>}
           </div>
 
+          {isOwner
+            ? <PhysicalFields physical={physical} current={manualValue === '' ? marketPrice : Number(manualValue)} />
+            : slot.condition && <p className="text-sm text-gray-600 dark:text-gray-300">Estado de conservação: {slot.condition}</p>}
           {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
 
           {isOwner && (
@@ -622,7 +630,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       if (fichErr) throw fichErr
       if (cancelled) return
       if (!fich || (!fich.is_public && fich.user_id !== session?.user?.id)) { setNotFound(true); return }
-      const pages = await loadBinderPages(fich)
+      const pages = await loadBinderPages(fich, session?.user?.id)
       if (cancelled) return
       if (!pages) { setNotFound(true); return }
       setFichario(fich)
@@ -765,10 +773,10 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   async function updateSlots(folha, newSlots) {
     return tracked(async () => {
       setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: newSlots } : f))
-      const { data, error } = await supabase.from('folhas').update({ slots: newSlots }).eq('id', folha.id).select('id')
+      const { data, error } = await supabase.from('folhas').update(pageUpdate(newSlots, folha)).eq('id', folha.id).select('id')
       if (!error && data?.length) { notifyCollectionChanged(); return null } // outras abas releem na hora
       setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: folha.slots } : f))
-      const msg = error?.message ?? 'O banco não confirmou a alteração.'
+      const msg = error?.code === 'PGRST204' ? 'O banco ainda não foi atualizado para registrar compras.' : error?.message ?? 'O banco não confirmou a alteração.'
       flash(`Não foi possível salvar a folha. ${msg}`)
       return msg
     })
@@ -778,7 +786,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   async function refreshFolhas({ isStale }) {
     if (writing.current > 0) return
     const seq = writeSeq.current
-    const data = await loadBinderPages(fichario)
+    const data = await loadBinderPages(fichario, session?.user?.id)
     // A tela já tem uma versão mais nova, trocou de fichário ou entrou em edição enquanto lia
     if (writing.current > 0 || seq !== writeSeq.current || isStale()) return
     if (!data) { setNotFound(true); return }
@@ -923,6 +931,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   // Carta vinda da busca do menu: abre o espaço preenchido (só é gravado ao salvar)
   const openSlotData = baseSlot && openSlot.prefill ? {
     ...baseSlot,
+    tcgdex_id: openSlot.prefill.tcgdexId ?? null,
     image_url: openSlot.prefill.image_url ?? null,
     collection: openSlot.prefill.collection ?? null,
     language: openSlot.prefill.language ?? null,
@@ -1024,6 +1033,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
                 ) : (
                   <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-black/5 dark:border-white/5'}`} />
                 )}
+                <GradeBadge card={slot} />
                 {isPokedex && hasImage && isOccupied && (
                   <span className="absolute top-1 right-1 rounded-full bg-green-600 px-1 text-xs text-white">✓</span>
                 )}

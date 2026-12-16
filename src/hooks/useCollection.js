@@ -52,7 +52,7 @@ async function loadCollection(userId, includePokedex) {
     for (const folha of folhas) {
       (folha.slots ?? []).forEach((sl, i) => {
         // null = célula coberta por mescla; sem imagem nem dados = espaço vazio
-        if (!sl || !(sl.image_url || sl.tcgdex_id || sl.collection || sl.manual_value_brl != null)) return
+        if (!sl || !(sl.image_url || sl.tcgdex_id || sl.collection || sl.manual_value_brl != null || sl.condition || sl.grading_company)) return
         const pokemonRef = sl.pokemon_id ?? pokemonFromNotes(sl.notes)
         const item = {
           key: `f:${folha.id}:${i}`, source: 'slot', label: pokemonById.get(pokemonRef) ?? sl.collection ?? 'Carta',

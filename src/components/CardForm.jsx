@@ -4,7 +4,8 @@ import { useAuth } from '../contexts/AuthContext'
 import CardZoomViewer from './CardZoomViewer'
 import { recognizeCard } from '../lib/cardOcr'
 import { getCardDetails } from '../lib/tcgdex'
-import { getCardPrices, getRates, marketBrl, formatBRL } from '../lib/prices'
+import { getCardPrices, getRates, marketBrl, formatBRL, tcgdexRefOf } from '../lib/prices'
+import { PhysicalFields, usePhysicalCard } from './PhysicalCard'
 import { LANGUAGES, RARITIES } from '../lib/cardLabels'
 
 
@@ -19,14 +20,16 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [zoomOpen, setZoomOpen] = useState(false)
-  const [tcgdexId, setTcgdexId] = useState(card?.tcgdex_id ?? initial?.tcgdexId ?? null)
+  const physical = usePhysicalCard(card)
+  const [tcgdexId, setTcgdexId] = useState(tcgdexRefOf(card) ?? initial?.tcgdexId ?? null)
   const [manualValue, setManualValue] = useState(card?.manual_value_brl != null ? String(card.manual_value_brl) : '')
   const [reading, setReading] = useState('') // '' | 'lendo' | 'ok' | 'falhou'
   const [marketPrice, setMarketPrice] = useState(null)
 
   // Preço de mercado (R$) da carta reconhecida, quando houver id da TCGdex
   useEffect(() => {
-    if (!tcgdexId) { setMarketPrice(null); return }
+    setMarketPrice(null)
+    if (!tcgdexId) return
     let cancelled = false
     Promise.all([getCardPrices([tcgdexId]), getRates()]).then(([map, rates]) => {
       if (!cancelled) setMarketPrice(marketBrl(map.get(tcgdexId), rates))
@@ -90,6 +93,7 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
     setSaveError('')
     const err = await onSave(
       {
+        ...physical.data,
         collection: collection || null,
         language: language || null,
         rarity: rarity || null,
@@ -213,6 +217,7 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
             </p>
           </div>
 
+          <PhysicalFields physical={physical} current={manualValue === '' ? marketPrice : Number(manualValue)} />
           {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
 
           {/* Actions */}
