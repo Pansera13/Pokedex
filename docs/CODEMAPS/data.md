@@ -1,7 +1,6 @@
-<!-- Generated: 2026-12-09 | Files scanned: 28 | Token estimate: ~450 -->
 # Dados (Supabase)
 
-Esquema inferido das queries do app; não há migrations no repositório.
+Mapa parcial. Os scripts [physical_cards.sql](../sql/physical_cards.sql) e [deck_card_sources.sql](../sql/deck_card_sources.sql) já foram aplicados em produção.
 
 ## Tabelas
 ```
@@ -32,7 +31,7 @@ null = célula coberta por um espaço mesclado (o mestre fica no canto superior 
 ```
 
 ## Regras de negócio
-- Um `is_featured` por pokemon_id; é a carta mostrada na Pokédex.
+- A galeria prefere a carta destacada entre as que correspondem aos filtros.
 - Fichários com nome iniciado em `__` são internos e ficam fora da lista: `__pokedex_extra__` e `__excesso__`
   (um de cada por usuário, índices únicos parciais; criados por getOrCreateInternal). O Excesso público aparece no Explorar.
 - cols/rows do fichário são fixos depois de criado; folhas novas usam makeSlots(cols, rows).
@@ -52,3 +51,9 @@ slot-images        <userId>/<ficharioId>/<folhaId>/<slotIdx>.<ext> (públicas)
 avatars            privadas, URL assinada de 7 dias
 placeholder-cards  v2/<pokemonId>.png, carta genérica quando não há foto
 ```
+
+## Disponibilidade por deck
+
+`decks` identifica o deck e `deck_cards.quantity` guarda a quantidade solicitada. `deck_card_sources` guarda preferências privadas por `user_id`, `deck_id` e `card_ref` (ID TCGdex ou `local:<deck_card_id>`). A exclusão do usuário ou deck remove os ajustes em cascata.
+
+`loose_quantity` aceita inteiros de 0 a 9999. `overrides` associa `f:<id da folha>:<índice do espaço a partir de zero>` a verdadeiro ou falso. Sem ajuste, só o Excesso conta. A política `deck_sources_personal` exige usuário autenticado, registro próprio e deck acessível. Não inclua os ajustes nos dados públicos do deck.

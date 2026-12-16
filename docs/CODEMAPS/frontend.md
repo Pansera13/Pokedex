@@ -1,4 +1,3 @@
-<!-- Generated: 2026-12-09 | Files scanned: 28 | Token estimate: ~650 -->
 # Frontend
 
 ## Rotas (src/App.jsx)
@@ -7,8 +6,9 @@
 /ficharios/:id               pública (fichário público) ou do dono
 /decks/:id                   pública (deck público) ou do dono
 /desejos/:userId             WishlistPage      lista de desejos pública (só leitura) ou do dono
+/u/:userId                   PublicProfilePage
 <AuthGuard>
-  /                          HomePage          escolhe modo PC ou Mobile
+  /                          HomePage          resumo, últimas cartas, câmera e atalhos
   /pc                        GalleryPage       Pokédex PC (2 páginas por visualização)
   /mobile                    MobileGalleryPage Pokédex celular (1 página) + scanner
   /pokemon/:id               PokemonDetailPage cartas de um Pokémon (CRUD em `cards`)
@@ -18,6 +18,9 @@
   /excesso                   ExcessoPage       cria/abre __excesso__ e renderiza FicharioDetailPage
   /decks                     DecksPage         deckboxes do usuário
   /desejos                   WishlistPage      minha lista de desejos
+  /sets                      SetsPage          coleções
+  /sets/:id                  SetDetailPage     progresso da coleção
+  /trocas                    TradesPage        trocas
 ```
 Todas as rotas ficam dentro de `AppShell` (h-dvh): `TopNav` no topo (Pokédex · Fichários · Excesso · Decks · Desejos · busca · avatar · tema · sair, só com sessão) e `<main>` rolável abaixo.
 
@@ -64,10 +67,16 @@ src/lib/tcgdex.js parseCardNumber, findCardsByNumber, findCardsByName, fetchCard
 - Sessão: contexts/AuthContext.jsx → useAuth() { session, profile, avatar }
 - Tema: hooks/useTheme.js (classe .dark no <html>)
 - Formato da Pokédex: hooks/useUserSettings.js → localStorage `pokedex-settings-<userId>` { pc:{cols,rows}, mobile:{cols,rows} }
-- Filtros e página da Pokédex: query string (min, max, region, collection, status, cols, rows, page)
+- Filtros e página da Pokédex: query string (min, max, region, collection, status, name, type, generation, rarity, language, cols, rows, page)
 - Fichários: estado local da página, gravação otimista direto no Supabase
 
 ## Estilo
 Tailwind 4 (@tailwindcss/vite). Utilitários próprios em src/index.css:
 bg-por-do-sol, card-por-do-sol, superficie-vidro, capa-fichario, folha-fichario, bolso-fichario.
 Modo escuro por classe (`@custom-variant dark`).
+
+## Componentes e dados
+
+- `DeckDetailPage` abre `DeckSourcesDialog`. `lib/deckCollection.js` distribui cópias disponíveis e calcula o que falta.
+- `CardForm` e os espaços dos fichários usam `PhysicalCard.jsx` e `lib/physicalCard.js` para os dados físicos e o resultado por cópia.
+- `FilterPanel` combina nome, tipos e geração do Pokémon com os dados da mesma carta nas duas galerias.

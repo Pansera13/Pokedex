@@ -1,4 +1,5 @@
 - [x] Preparar SQL local e testar leitura privada e restrições no PostgreSQL.
 - [x] Compartilhar formulário, selo e resultado entre Pokédex e fichários.
 - [x] Testar inclusão, edição, remoção de gradeação, preço manual e mercado.
-- [ ] Validar no Supabase de teste antes de publicar. A versão do cliente com suporte às views deve preceder a aplicação do SQL.
+- [x] Validar SQL no PostgreSQL local e aplicar em produção após o cliente compatível.
+- [ ] Validar compras com duas contas em um Supabase de teste.

@@ -1,4 +1,3 @@
-<!-- Generated: 2026-12-09 | Files scanned: 28 | Token estimate: ~300 -->
 # Dependências
 
 ## Serviços externos
@@ -10,15 +9,15 @@
 
 ## Bibliotecas
 react 19, react-dom 19, react-router-dom 7, @supabase/supabase-js 2,
-tesseract.js 7 (OCR no navegador, pesa no bundle: ~670 kB minificado no total),
+tesseract.js 7 (OCR no navegador, pesa no bundle: cerca de 894 kB minificado no total),
 tailwindcss 4 + @tailwindcss/vite, vite 6, dotenv (scripts)
 
 ## Scripts (scripts/)
-fetch-pokemon.js          gera src/data/pokemon.json (1025 Pokémon: id, name, region)
+fetch-pokemon.js          gerador legado. Não sobrescreva pokemon.json sem preservar tipos e gerações.
 populate-demo.js          cria conta demo e popula cartas via TCGdex
 extract-placeholders.py   extrai placeholders do PDF (grade 3×3)
 upload-placeholders*.js   envia placeholders ao bucket placeholder-cards (v2 é o usado)
 replace-placeholders.js   apaga e reenvia todos os placeholders
 
-## Sem testes nem lint configurados
-package.json só tem dev, build e preview.
+## Verificação com Node 24
+Use `node --test tests/*.test.js` e `npm run build`. Não há script de lint.

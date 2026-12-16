@@ -1,5 +1,8 @@
-<!-- Generated: 2026-12-09 | Files scanned: 28 | Token estimate: ~450 -->
 # Arquitetura
+
+`useMode` detecta celular até 767 px. A Home permite `?mode=pc` e `?mode=mobile`. As rotas /pc e /mobile abrem diretamente cada galeria.
+
+`useCollection` agrega a coleção. A comparação de decks em `lib/deckCollection.js` usa só Excesso, fichários escolhidos e cópias soltas. O ajuste fica separado da receita e do estoque.
 
 SPA React 19 + Vite, sem backend próprio. Supabase faz o papel do backend
 (Auth, Postgres com RLS, Storage). Deploy na Vercel com rewrite de tudo para /index.html.
