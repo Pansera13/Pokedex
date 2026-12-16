@@ -1,7 +1,8 @@
+import { copyPublicLink } from '../lib/publicLink'
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
-import { getProfileSettings, profileLink } from '../lib/profile'
+import { getProfileSettings } from '../lib/profile'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -49,13 +50,9 @@ export default function ProfilePage() {
     table: 'profile_settings',
   })
   async function copyProfileLink() {
-    try {
-      await navigator.clipboard.writeText(profileLink(userId))
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setShareError('Não foi possível copiar. Abra "Ver meu perfil público" e copie o endereço da barra.')
-    }
+    if (!await copyPublicLink('u', userId)) return
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   async function handleSaveName() {

@@ -1,3 +1,4 @@
+import { copyPublicLink } from '../lib/publicLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
@@ -322,7 +323,7 @@ export default function GalleryPage() {
               </button>
               {extraIsPublic && (
                 <button
-                  onClick={() => navigator.clipboard.writeText(`${window.location.origin}/ficharios/${extraFicharioId}`)}
+                  onClick={() => copyPublicLink('ficharios', extraFicharioId)}
                   className="text-xs px-2.5 py-1 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-600 transition-colors dark:border-white/15 dark:text-gray-300 dark:hover:bg-white/10"
                 >
                   Copiar link

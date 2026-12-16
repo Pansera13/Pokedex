@@ -1,3 +1,4 @@
+import { copyPublicLink } from '../lib/publicLink'
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -18,8 +19,8 @@ const escapeLike = text => text.replace(/[\\%_]/g, '\\$&')
 
 function useCopyLink() {
   const [copiedId, setCopiedId] = useState(null)
-  const copy = useCallback((id) => {
-    navigator.clipboard.writeText(`${window.location.origin}/ficharios/${id}`)
+  const copy = useCallback(async (id) => {
+    if (!await copyPublicLink('ficharios', id)) return
     setCopiedId(id)
     setTimeout(() => setCopiedId(null), 2000)
   }, [])

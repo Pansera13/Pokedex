@@ -1,3 +1,4 @@
+import { copyPublicLink } from '../lib/publicLink'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
@@ -211,7 +212,11 @@ export default function DeckDetailPage() {
               </button>
             )}
             {deck.is_public && (
-              <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/decks/${id}`); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
+              <button onClick={async () => {
+                if (!await copyPublicLink('decks', id)) return
+                setCopied(true)
+                setTimeout(() => setCopied(false), 2000)
+              }}
                 className="text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">
                 {copied ? '✓ Copiado!' : 'Copiar link'}
               </button>

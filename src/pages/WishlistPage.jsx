@@ -1,3 +1,4 @@
+import { copyPublicLink } from '../lib/publicLink'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -44,13 +45,9 @@ export default function WishlistPage() {
   }
 
   async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/desejos/${userId}`)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      flash('Não foi possível copiar. Copie o endereço da barra do navegador.')
-    }
+    if (!await copyPublicLink('desejos', userId)) return
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   // Rota pública: espera o login ser recuperado antes de decidir se é o dono

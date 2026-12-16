@@ -3,8 +3,6 @@ import { INTERNAL_LABELS, isInternalName, EXCESSO } from './ficharios'
 
 const AVATAR_TTL = 60 * 60 * 24 * 7
 
-export const profileLink = userId => `${window.location.origin}/u/${userId}`
-
 // Visibilidade do perfil. O dono ganha a linha na 1ª visita (privado); para os outros, null = perfil privado
 export async function getProfileSettings(userId, isOwner) {
   if (isOwner) {

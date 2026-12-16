@@ -1,8 +1,9 @@
+import { copyPublicLink } from '../lib/publicLink'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useCollection } from '../hooks/useCollection'
-import { getProfileSettings, loadPublicProfile, profileLink } from '../lib/profile'
+import { getProfileSettings, loadPublicProfile } from '../lib/profile'
 import CollectionValue from '../components/CollectionValue'
 import CollectionStats from '../components/CollectionStats'
 import Achievements from '../components/Achievements'
@@ -45,11 +46,9 @@ export default function PublicProfilePage() {
   }, [userId, isOwner, authLoading])
 
   async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(profileLink(userId))
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch { /* sem permissão de área de transferência: o endereço está na barra */ }
+    if (!await copyPublicLink('u', userId)) return
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   if (status === 'loading') return <div className="min-h-full flex items-center justify-center text-gray-400 text-sm bg-por-do-sol dark:text-gray-500">Carregando…</div>

@@ -1,3 +1,4 @@
+import { copyPublicLink } from '../lib/publicLink'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -658,8 +659,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     navigate(`/ficharios?mode=${mode}`, { replace: true })
   }
 
-  function handleCopyLink() {
-    navigator.clipboard.writeText(`${window.location.origin}/ficharios/${id}`)
+  async function handleCopyLink() {
+    if (!await copyPublicLink('ficharios', id)) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -1206,7 +1207,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
             : <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">Leitura</span>
           }
           {fichario.is_public && (
-            <button onClick={handleCopyLink} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:text-gray-300">
+            <button onClick={handleCopyLink} aria-label={copied ? 'Copiado!' : 'Copiar link'} className="shrink-0 text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:text-gray-300">
               {copied ? '✓' : '🔗'}
             </button>
           )}
