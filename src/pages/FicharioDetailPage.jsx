@@ -813,7 +813,11 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   async function handleSaveSlot(fi, idx, updatedSlot) {
     const folha = folhas[fi]
     if (!folha) return
-    const newSlots = folha.slots.map((s, i) => i === idx ? { ...(s ?? makeSlot()), ...updatedSlot } : s)
+    const previous = folha.slots[idx]
+    const identity = slot => tcgdexRefOf(slot) || slot?.image_url
+    const added = !previous?.occupied || identity(previous) !== identity(updatedSlot)
+    const added_at = added ? new Date().toISOString() : previous.added_at
+    const newSlots = folha.slots.map((s, i) => i === idx ? { ...(s ?? makeSlot()), ...updatedSlot, added_at } : s)
     return updateSlots(folha, newSlots)
   }
 
@@ -823,7 +827,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     const slots = folha.slots
     const slot = slots[idx]
     if (!slot) return null
-    const newSlots = slots.map((s, i) => i === idx ? { ...s, occupied: false, image_url: null, collection: null, language: null, rarity: null, notes: null } : s)
+    const cleared = { ...makeSlot(), colspan: slot.colspan ?? 1, rowspan: slot.rowspan ?? 1 }
+    const newSlots = slots.map((s, i) => i === idx ? cleared : s)
     const err = await updateSlots(folha, newSlots)
     // A imagem só sai do Storage depois que o espaço foi limpo no banco
     const path = slotImagePath(slot.image_url)

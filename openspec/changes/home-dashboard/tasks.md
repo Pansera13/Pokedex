@@ -1,0 +1,4 @@
+- [x] Exibir resumo e progresso da coleção pessoal.
+- [x] Registrar novas inclusões em espaços e mostrar as seis cartas datadas mais recentes.
+- [x] Ligar os atalhos, o scanner e os modos automático e manual.
+- [x] Validar build e fluxo responsivo com dados simulados.

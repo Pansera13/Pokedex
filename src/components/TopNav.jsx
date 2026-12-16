@@ -1,3 +1,4 @@
+import { useMode } from '../hooks/useMode'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -35,29 +36,6 @@ function useTradeCount(pathname) {
   // A cada 15 s, com a mesma regra das telas (aba escondida não consulta)
   useAutoRefresh(({ isStale }) => refresh(isStale), { enabled: !!userId, key: userId ?? '' })
   return count
-}
-
-const MODE_KEY = 'pokedex-modo'
-
-// Modo PC/celular da navegação: o da tela atual ou, se ela não diz, o último usado
-function readStoredMode() {
-  try { return sessionStorage.getItem(MODE_KEY) } catch { return null } // indisponível: usa o padrão
-}
-
-function useMode() {
-  const { pathname, search } = useLocation()
-  const fromUrl = pathname === '/mobile' ? 'mobile'
-    : pathname === '/pc' ? 'pc'
-    : new URLSearchParams(search).get('mode')
-  const urlMode = fromUrl === 'mobile' || fromUrl === 'pc' ? fromUrl : null
-
-  // Lembra o último modo fora do render (efeito colateral)
-  useEffect(() => {
-    if (!urlMode) return
-    try { sessionStorage.setItem(MODE_KEY, urlMode) } catch { /* ignora */ }
-  }, [urlMode])
-
-  return (urlMode ?? readStoredMode()) === 'mobile' ? 'mobile' : 'pc'
 }
 
 const linkClass = active => [
