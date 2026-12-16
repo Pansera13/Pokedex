@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { INTERNAL_LABELS, POKEDEX_EXTRA, isInternalName } from '../lib/ficharios'
+import { EXCESSO, INTERNAL_LABELS, POKEDEX_EXTRA, isInternalName } from '../lib/ficharios'
 import { safeQuantity, tcgdexRefOf } from '../lib/prices'
 import { pokemonNameById, pokemonIdFromName } from '../lib/pokemonNames'
 import { keepIfSame } from '../lib/collectionEvents'
@@ -47,15 +47,23 @@ async function loadCollection(userId, includePokedex) {
 
   const fichNames = new Map(fichRes.data.map(f => [f.id, isInternalName(f.name) ? (INTERNAL_LABELS[f.name] ?? 'Fichário') : f.name]))
   if (fichNames.size) {
-    const { data: folhas, error } = await supabase.from('folhas').select('id, fichario_id, slots').in('fichario_id', [...fichNames.keys()])
+    const { data: folhas, error } = await supabase.from('folhas').select('id, fichario_id, position, slots')
+      .in('fichario_id', [...fichNames.keys()]).order('position').order('id')
     if (error) throw error
+    const excessIds = new Set(fichRes.data.filter(f => f.name === EXCESSO).map(f => f.id))
+    const pageNumbers = new Map()
     for (const folha of folhas) {
-      (folha.slots ?? []).forEach((sl, i) => {
+      // Posições podem ter lacunas depois de excluir uma folha.
+      const pageNumber = (pageNumbers.get(folha.fichario_id) ?? 0) + 1
+      pageNumbers.set(folha.fichario_id, pageNumber)
+      const slots = folha.slots ?? []
+      slots.forEach((sl, i) => {
         // null = célula coberta por mescla; sem imagem nem dados = espaço vazio
         if (!sl || !(sl.image_url || sl.tcgdex_id || sl.collection || sl.manual_value_brl != null || sl.condition || sl.grading_company)) return
         const pokemonRef = sl.pokemon_id ?? pokemonFromNotes(sl.notes)
         const item = {
           key: `f:${folha.id}:${i}`, source: 'slot', label: pokemonById.get(pokemonRef) ?? sl.collection ?? 'Carta',
+          isExcess: excessIds.has(folha.fichario_id), pageNumber, slotNumber: i + 1,
           where: fichNames.get(folha.fichario_id), image_url: sl.image_url, collection: sl.collection,
           rarity: sl.rarity ?? null, language: sl.language ?? null, tcgdex_id: sl.tcgdex_id ?? null,
           manual_value_brl: sl.manual_value_brl ?? null, quantity: safeQuantity(sl.quantity),

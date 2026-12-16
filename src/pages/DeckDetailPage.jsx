@@ -5,7 +5,8 @@ import { compareDeck } from '../lib/deckCollection'
 import { addManyToWishlist, WISHLIST_BULK_MAX } from '../lib/wishlist'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
-import { keepIfSame } from '../lib/collectionEvents'
+import { keepIfSame, notifyCollectionChanged } from '../lib/collectionEvents'
+import DeckSourcesDialog, { SourceSummary } from '../components/DeckSourcesDialog'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
@@ -28,6 +29,12 @@ const SECTIONS = [
 ]
 const sectionOf = c => (['Pokemon', 'Trainer', 'Energy'].includes(c.category) ? c.category : null)
 
+function readSources(deckId, userId) {
+  if (!userId) return { data: [] }
+  return supabase.from('deck_card_sources').select('card_ref, loose_quantity, overrides')
+    .eq('deck_id', deckId).eq('user_id', userId).order('card_ref')
+}
+
 export default function DeckDetailPage() {
   const { id } = useParams()
   const { session, loading: authLoading } = useAuth()
@@ -48,12 +55,15 @@ function DeckDetail({ id, session, authLoading }) {
   const [copied, setCopied] = useState(false)
   const [coverOpen, setCoverOpen] = useState(false)
   const [sending, setSending] = useState(false)
+  const [sources, setSources] = useState(null)
+  const [sourceCardId, setSourceCardId] = useState(null)
   const viewerId = session?.user.id
   const collection = useCollection(viewerId, { includePokedex: false })
   const comparison = useMemo(() => {
-    if (!viewerId || collection.status !== 'ok') return null
-    return compareDeck(cards.map(c => ({ ...c, tcgdex_ref: tcgdexRefOf(c) })), collection.items)
-  }, [cards, viewerId, collection.status, collection.items])
+    if (!viewerId || !sources || collection.status !== 'ok') return null
+    return compareDeck(cards.map(c => ({ ...c, tcgdex_ref: tcgdexRefOf(c) })), collection.items, sources)
+  }, [cards, viewerId, collection.status, collection.items, sources])
+  const sourceCard = cards.find(c => c.id === sourceCardId)
 
   const isOwner = !!session?.user?.id && deck?.user_id === session.user.id
   const [value, setValue] = useState(null) // { total, semPreco }
@@ -105,16 +115,20 @@ function DeckDetail({ id, session, authLoading }) {
       if (error) throw error
       if (cancelled) return
       if (!d) { setStatus('notfound'); return }
-      const { data: cs, error: cErr } = await supabase.from('deck_cards').select('*').eq('deck_id', id).order('created_at')
+      const [{ data: cs, error: cErr }, prefs] = await Promise.all([
+        supabase.from('deck_cards').select('*').eq('deck_id', id).order('created_at'),
+        readSources(id, viewerId),
+      ])
       if (cErr) throw cErr
       if (cancelled) return
       setDeck(d)
       setCards(cs ?? [])
+      setSources(prefs.error ? null : prefs.data)
       setStatus('ready')
     }
     load().catch(() => { if (!cancelled) setStatus('error') })
     return () => { cancelled = true }
-  }, [id, authLoading, session?.user?.id])
+  }, [id, authLoading, viewerId])
 
   const visibility = useFicharioVisibility({
     ficharioId: deck?.id,
@@ -137,21 +151,32 @@ function DeckDetail({ id, session, authLoading }) {
   async function refreshDeck({ isStale }) {
     if (writing.current > 0) return
     const seq = writeSeq.current
-    const [{ data: d, error }, { data: cs, error: cErr }] = await Promise.all([
+    const [{ data: d, error }, { data: cs, error: cErr }, prefs] = await Promise.all([
       supabase.from('decks').select('id, user_id, name, is_public, cover_card_id, cover_image_url').eq('id', id).maybeSingle(),
       supabase.from('deck_cards').select('*').eq('deck_id', id).order('created_at'),
+      readSources(id, viewerId),
     ])
     if (error || cErr) throw error ?? cErr
     // Apagado agora, a tela já tem algo mais novo, trocou de deck ou entrou em edição enquanto lia
     if (!d || writing.current > 0 || seq !== writeSeq.current || isStale()) return
     setDeck(prev => keepIfSame(prev, d))
     setCards(prev => keepIfSame(prev, cs ?? []))
+    if (!prefs.error) setSources(prev => keepIfSame(prev, prefs.data))
   }
   useAutoRefresh(refreshDeck, {
     key: id,
     enabled: status === 'ready',
-    paused: editingName || coverOpen || confirmDelete || deleting || zoomId != null,
+    paused: editingName || coverOpen || confirmDelete || deleting || zoomId != null || sourceCardId != null,
   })
+
+  async function saveSources(row) {
+    const { data, error } = await tracked(() => supabase.from('deck_card_sources')
+      .upsert({ ...row, user_id: viewerId, deck_id: id }, { onConflict: 'user_id,deck_id,card_ref' })
+      .select('card_ref, loose_quantity, overrides').single())
+    if (error || !data) throw error ?? new Error('Gravação não confirmada')
+    setSources(prev => [...prev.filter(item => item.card_ref !== row.card_ref), data])
+    notifyCollectionChanged()
+  }
 
   async function addCard(prefill) {
     const { card, isNew, error } = await tracked(() => addCardToDeck(id, cards, prefill))
@@ -283,9 +308,10 @@ function DeckDetail({ id, session, authLoading }) {
         </div>
 
         {viewerId && cards.length > 0 && (
-          <section aria-label="Fichários e Excesso" className="superficie-vidro rounded-xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-sm text-gray-800 dark:text-gray-200">
+          <section aria-label="Cópias disponíveis" className="superficie-vidro rounded-xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-sm text-gray-800 dark:text-gray-200">
             <div role="status">
-              <h2 className="font-bold">Fichários e Excesso</h2>
+              <h2 className="font-bold">Cópias disponíveis</h2>
+              <p className="text-xs mb-1 text-gray-600 dark:text-gray-300">Só o Excesso entra automaticamente. Use “Ajustar cópias” para incluir cartas soltas ou escolher fichários.</p>
               {comparison ? (
                 <p>
                   Tenho {total - comparison.missing - comparison.unknown} de {total}
@@ -294,7 +320,7 @@ function DeckDetail({ id, session, authLoading }) {
                     : !comparison.unknown && ' · Deck completo'}
                   {comparison.unknown > 0 && ` · Sem identificação: ${comparison.unknown}`}
                 </p>
-              ) : collection.status === 'error' ? 'Não foi possível consultar sua coleção.' : 'Conferindo cartas…'}
+              ) : collection.status === 'error' ? 'Não foi possível consultar sua coleção.' : !sources ? 'Não foi possível consultar suas escolhas. Tentaremos novamente.' : 'Conferindo cartas…'}
             </div>
             {comparison?.missing > 0 && (
               <button type="button" onClick={sendMissing} disabled={sending}
@@ -332,11 +358,18 @@ function DeckDetail({ id, session, authLoading }) {
                       </button>
                       <p className="text-xs font-semibold text-gray-800 truncate dark:text-gray-200" title={card.name}>{card.name}</p>
                       {comparison && (
-                        <span className={`self-start rounded-md px-2 py-1 text-xs font-semibold ${needed === 0
-                          ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
-                          : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}`}>
-                          {needed == null ? 'Sem identificação' : needed === 0 ? '✓ Tenho' : needed === 1 ? 'Falta 1' : `Faltam ${needed}`}
-                        </span>
+                        <>
+                          <span className={`self-start rounded-md px-2 py-1 text-xs font-semibold ${needed === 0
+                            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                            : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}`}>
+                            {needed == null ? 'Sem identificação' : needed === 0 ? '✓ Tenho' : needed === 1 ? 'Falta 1' : `Faltam ${needed}`}
+                          </span>
+                          <SourceSummary group={comparison.sources.get(card.id)} />
+                          <button type="button" onClick={() => setSourceCardId(card.id)} aria-label={`Ajustar cópias de ${card.name}`}
+                            className="mt-auto rounded-lg border border-violet-300 py-2 text-xs font-semibold text-violet-800 bg-white/60 hover:bg-violet-50 dark:bg-violet-500/10 dark:text-violet-200 dark:border-violet-400/40">
+                            Ajustar cópias
+                          </button>
+                        </>
                       )}
                       {isOwner && (
                         <div className="flex items-center gap-1">
@@ -362,6 +395,10 @@ function DeckDetail({ id, session, authLoading }) {
         {(deck.is_public || isOwner) && <Comments key={deck.id} target={{ type: 'deck', id: deck.id }} ownerId={deck.user_id} isPublic={deck.is_public} />}
       </div>
 
+      {sourceCard && comparison && (
+        <DeckSourcesDialog card={sourceCard} group={comparison.sources.get(sourceCard.id)}
+          onSave={saveSources} onClose={() => setSourceCardId(null)} />
+      )}
       {zoomCard && (
         <CardZoomViewer
           src={zoomCard.image_url}

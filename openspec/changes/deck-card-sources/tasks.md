@@ -1,0 +1,4 @@
+- [x] Registrar quantidades soltas e origens por conta, deck e edição com RLS.
+- [x] Identificar fichário, folha e espaço, marcando só Excesso inicialmente.
+- [x] Atualizar o total e a inclusão em desejos sem alterar a coleção.
+- [x] Testar PostgreSQL, lógica de alocação, PC, celular e visitante sem login.
