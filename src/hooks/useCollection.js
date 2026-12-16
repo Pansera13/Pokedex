@@ -13,7 +13,7 @@ const pokemonFromNotes = notes => pokemonIdFromName(notes)
 // Cartas da Pokédex + espaços ocupados de todos os fichários do usuário (inclusive Excesso), num formato só.
 // item: { key, source: 'pokedex' | 'slot', label, where, image_url, collection, rarity, language,
 //         tcgdex_id, tcgdex_ref (id salvo ou lido da imagem), manual_value_brl, quantity, pokemon_id,
-//         pokemon_ref (id salvo ou lido da observação), created_at (só Pokédex) }
+//         pokemon_ref (id salvo ou lido da observação), created_at (quando disponível) }
 const PAGE = 1000 // limite de linhas por consulta do Supabase
 
 async function loadAllCards(userId) {
@@ -53,18 +53,19 @@ async function loadCollection(userId, includePokedex) {
       (folha.slots ?? []).forEach((sl, i) => {
         // null = célula coberta por mescla; sem imagem nem dados = espaço vazio
         if (!sl || !(sl.image_url || sl.tcgdex_id || sl.collection || sl.manual_value_brl != null)) return
+        const pokemonRef = sl.pokemon_id ?? pokemonFromNotes(sl.notes)
         const item = {
-          key: `f:${folha.id}:${i}`, source: 'slot', label: pokemonById.get(sl.pokemon_id) ?? sl.collection ?? 'Carta',
+          key: `f:${folha.id}:${i}`, source: 'slot', label: pokemonById.get(pokemonRef) ?? sl.collection ?? 'Carta',
           where: fichNames.get(folha.fichario_id), image_url: sl.image_url, collection: sl.collection,
           rarity: sl.rarity ?? null, language: sl.language ?? null, tcgdex_id: sl.tcgdex_id ?? null,
           manual_value_brl: sl.manual_value_brl ?? null, quantity: safeQuantity(sl.quantity),
-          pokemon_id: sl.pokemon_id ?? null, pokemon_ref: sl.pokemon_id ?? pokemonFromNotes(sl.notes), created_at: null,
+          pokemon_id: sl.pokemon_id ?? null, pokemon_ref: pokemonRef, created_at: sl.added_at ?? null,
         }
         items.push({ ...item, tcgdex_ref: tcgdexRefOf(item) })
       })
     }
   }
-  return items
+  return { items, binderCount: fichRes.data.filter(f => !isInternalName(f.name)).length }
 }
 
 // { status: 'loading' | 'ok' | 'error', items, message }
@@ -75,7 +76,7 @@ export function useCollection(userId, { includePokedex = true } = {}) {
     let cancelled = false
     setState({ status: 'loading', items: [] })
     loadCollection(userId, includePokedex)
-      .then(items => { if (!cancelled) setState({ status: 'ok', items }) })
+      .then(data => { if (!cancelled) setState({ status: 'ok', ...data }) })
       .catch(err => { if (!cancelled) setState({ status: 'error', items: [], message: err.message }) })
     return () => { cancelled = true }
   }, [userId, includePokedex])
@@ -83,8 +84,8 @@ export function useCollection(userId, { includePokedex = true } = {}) {
   // Relê a cada 15 s: valor, estatísticas, medalhas e sets acompanham cartas novas sem recarregar a página.
   // Falha passageira mantém o que já está na tela
   useAutoRefresh(async ({ isStale }) => {
-    const items = await loadCollection(userId, includePokedex)
-    if (!isStale()) setState(prev => keepIfSame(prev, { status: 'ok', items }))
+    const data = await loadCollection(userId, includePokedex)
+    if (!isStale()) setState(prev => keepIfSame(prev, { status: 'ok', ...data }))
   }, { enabled: !!userId, key: `${userId}:${includePokedex}` })
   return state
 }
