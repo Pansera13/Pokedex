@@ -359,7 +359,7 @@ export default function MobileGalleryPage() {
                     <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, ${cardWidth}px)`, gridAutoRows: cardHeight > 0 ? `${cardHeight}px` : undefined, gap: `${GAP}px` }}>
                       {pageItems.map((pokemon, i) => (
                         <div key={pokemon.id} className="bolso-fichario rounded-lg p-0.5">
-                          <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} displayWidth={cardWidth} priority={i < 8} />
+                          <PokemonCard pokemon={pokemon} card={cardMap[pokemon.id]} displayWidth={cardWidth} priority={i < 8} />
                         </div>
                       ))}
                       {Array.from({ length: perPage - pageItems.length }).map((_, i) => <EmptyPocket key={`vazio-${i}`} />)}

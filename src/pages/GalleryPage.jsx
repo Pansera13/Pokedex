@@ -297,7 +297,7 @@ export default function GalleryPage() {
       <div className="grid" style={pageGridStyle}>
         {items.map((pokemon, i) => (
           <div key={pokemon.id} className="bolso-fichario rounded-lg p-0.5">
-            <PokemonCard pokemon={pokemon} imageUrl={cardMap[pokemon.id]?.imageUrl} hasCard={!!cardMap[pokemon.id]} displayWidth={cardW} priority={i < 8} />
+            <PokemonCard pokemon={pokemon} card={cardMap[pokemon.id]} displayWidth={cardW} priority={i < 8} />
           </div>
         ))}
         {Array.from({ length: perPage - items.length }).map((_, i) => <EmptyPocket key={`vazio-${i}`} />)}

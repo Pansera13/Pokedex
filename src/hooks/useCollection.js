@@ -51,7 +51,7 @@ async function loadCollection(userId) {
     for (const folha of folhas) {
       (folha.slots ?? []).forEach((sl, i) => {
         // null = célula coberta por mescla; sem imagem nem dados = espaço vazio
-        if (!sl || !(sl.image_url || sl.tcgdex_id || sl.collection || sl.manual_value_brl != null)) return
+        if (!sl || !(sl.image_url || sl.tcgdex_id || sl.collection || sl.manual_value_brl != null || sl.condition || sl.grading_company)) return
         const item = {
           key: `f:${folha.id}:${i}`, source: 'slot', label: pokemonById.get(sl.pokemon_id) ?? sl.collection ?? 'Carta',
           where: fichNames.get(folha.fichario_id), image_url: sl.image_url, collection: sl.collection,
