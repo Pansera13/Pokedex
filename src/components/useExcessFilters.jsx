@@ -52,7 +52,6 @@ export function useExcessFilters(enabled, folhas, size, setCurrentPage) {
   }, [enabled, open, folhas])
 
   function change(next) {
-    if (next.get('status') === 'all') next.delete('status')
     setParams(next)
     setCurrentPage(1)
   }
@@ -70,7 +69,7 @@ export function useExcessFilters(enabled, folhas, size, setCurrentPage) {
   const panel = enabled && open && (
     <div className="shrink-0 max-h-[35dvh] overflow-auto">
       <FilterPanel searchParams={params} setSearchParams={change} collections={collections}
-        hasActiveFilters={active} onClear={clear} showName />
+        hasActiveFilters={active} onClear={clear} />
     </div>
   )
   return { active, clear, controls, panel, pages: results?.pages ?? folhas }

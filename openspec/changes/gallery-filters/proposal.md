@@ -1,0 +1,2 @@
+Unificar filtros de PC e celular com nome, tipo, geração, raridade e idioma.
+Os tipos da forma padrão e a geração de estreia foram associados por número nacional a partir de [pokemon_types.csv](https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/pokemon_types.csv), [types.csv](https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/types.csv) e [pokemon_species.csv](https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/pokemon_species.csv) da PokéAPI. A galeria não consulta serviços externos para filtrar.

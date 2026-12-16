@@ -1,7 +1,6 @@
 import { copyPublicLink } from '../lib/publicLink'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
-import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
@@ -108,7 +107,7 @@ export default function GalleryPage() {
   const { session } = useAuth()
   const [userSettings, updateUserSettings] = useUserSettings(session?.user?.id)
   const [searchParams, setSearchParams] = useSearchParams()
-  const { cardMap, collections, loading } = usePokedexCards(session.user.id) // relê a cada 15 s
+  const { cardMap, collections, loading, filtered, hasActiveFilters } = usePokedexCards(session.user.id, searchParams) // relê a cada 15 s
 
   const [extraFicharioId, setExtraFicharioId] = useState(null)
   const [extraFolhas, setExtraFolhas] = useState([])
@@ -226,28 +225,12 @@ export default function GalleryPage() {
     feminino: true,
   })
 
-  const minNum = parseInt(searchParams.get('min') || '1')
-  const maxNum = parseInt(searchParams.get('max') || '1025')
-  const region = searchParams.get('region') || ''
-  const collection = searchParams.get('collection') || ''
-  const status = searchParams.get('status') || 'all'
   const savedCols = userSettings.pc?.cols ?? 4
   const savedRows = userSettings.pc?.rows ?? 3
   const cols = Math.max(1, Math.min(20, parseInt(searchParams.get('cols') || String(savedCols))))
   const rows = Math.max(1, Math.min(20, parseInt(searchParams.get('rows') || String(savedRows))))
   const perPage = cols * rows
   const page = Math.max(1, parseInt(searchParams.get('page') || '1'))
-  const hasActiveFilters = region || collection || status !== 'all' || minNum !== 1 || maxNum !== 1025
-
-  const filtered = useMemo(() => pokemonData.filter(p => {
-    if (p.id < minNum || p.id > maxNum) return false
-    if (region && p.region !== region) return false
-    const card = cardMap[p.id]
-    if (status === 'registered' && !card) return false
-    if (status === 'unregistered' && card) return false
-    if (collection && card?.collection !== collection) return false
-    return true
-  }), [cardMap, minNum, maxNum, region, collection, status])
 
   // Cada visualização mostra duas páginas do fichário (esquerda e direita)
   const spreadSize = perPage * 2
@@ -270,7 +253,7 @@ export default function GalleryPage() {
     next.set('cols', String(cc)); next.set('rows', String(rr)); next.set('page', '1')
     setSearchParams(next)
   }
-  const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
+  const setFilterParams = next => { next.delete('page'); setSearchParams(next, { replace: true }) }
 
   // Diminui as cartas quando as duas páginas não cabem na área disponível
   const [gridArea, setGridArea] = useState({ w: 0, h: 0 })
@@ -335,8 +318,8 @@ export default function GalleryPage() {
       </header>
 
       <div className="flex-1 overflow-hidden flex flex-col px-4 py-3 gap-3">
-        <div className="shrink-0">
-          <FilterPanel searchParams={searchParams} setSearchParams={setFilterParams} collections={collections} hasActiveFilters={!!hasActiveFilters}
+        <div className="shrink-0 max-h-[35dvh] overflow-y-auto">
+          <FilterPanel gallery searchParams={searchParams} setSearchParams={setFilterParams} collections={collections} hasActiveFilters={!!hasActiveFilters}
             onClear={() => { const next = new URLSearchParams(); if (cols !== 4) next.set('cols', String(cols)); if (rows !== 3) next.set('rows', String(rows)); setSearchParams(next) }}
           />
         </div>
