@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { isTcgdexId } from './tcgdexId'
 
 // Avisa a página /desejos aberta que a lista mudou (o botão "Quero essa" fica no menu, fora dela)
 export const WISHLIST_CHANGED = 'wishlist:changed'
@@ -46,9 +47,8 @@ export async function addToWishlist(prefill) {
 // Várias cartas de uma vez (modo set: "adicionar as que faltam"). As que já estão na lista são ignoradas.
 // cards: [{ tcgdexId, name, image_url, collection }] → { added } | { error }
 export const WISHLIST_BULK_MAX = 300
-const TCGDEX_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/ // igual ao check wishlist_tcgdex_id_check do banco
 export async function addManyToWishlist(cards) {
-  const rows = cards.filter(c => typeof c?.tcgdexId === 'string' && TCGDEX_ID.test(c.tcgdexId)).slice(0, WISHLIST_BULK_MAX).map(c => ({
+  const rows = cards.filter(c => isTcgdexId(c?.tcgdexId)).slice(0, WISHLIST_BULK_MAX).map(c => ({
     tcgdex_id: c.tcgdexId,
     name: clip(c.name, 120) ?? 'Carta',
     image_url: typeof c.image_url === 'string' && c.image_url.startsWith('https://assets.tcgdex.net/') ? c.image_url : null,

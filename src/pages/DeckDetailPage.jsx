@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCollection } from '../hooks/useCollection'
+import { compareDeck } from '../lib/deckCollection'
+import { addManyToWishlist, WISHLIST_BULK_MAX } from '../lib/wishlist'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { keepIfSame } from '../lib/collectionEvents'
@@ -8,7 +11,7 @@ import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
 import { pickCover, deckStats, addCardToDeck, setCardQuantity, setCover, renameDeck, deleteDeck, DECK_SIZE, MAX_COPIES } from '../lib/decks'
 import { cardThumb } from '../lib/images'
-import { getCardPrices, getRates, totalValue, formatBRL } from '../lib/prices'
+import { getCardPrices, getRates, totalValue, formatBRL, tcgdexRefOf } from '../lib/prices'
 import CardSearch from '../components/CardSearch'
 import CardZoomViewer from '../components/CardZoomViewer'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -26,8 +29,12 @@ const sectionOf = c => (['Pokemon', 'Trainer', 'Energy'].includes(c.category) ? 
 
 export default function DeckDetailPage() {
   const { id } = useParams()
-  const navigate = useNavigate()
   const { session, loading: authLoading } = useAuth()
+  return <DeckDetail key={`${id}:${session?.user.id}`} id={id} session={session} authLoading={authLoading} />
+}
+
+function DeckDetail({ id, session, authLoading }) {
+  const navigate = useNavigate()
   const [deck, setDeck] = useState(null)
   const [cards, setCards] = useState([])
   const [status, setStatus] = useState('loading') // loading | ready | notfound | error
@@ -39,6 +46,13 @@ export default function DeckDetailPage() {
   const [nameInput, setNameInput] = useState('')
   const [copied, setCopied] = useState(false)
   const [coverOpen, setCoverOpen] = useState(false)
+  const [sending, setSending] = useState(false)
+  const viewerId = session?.user.id
+  const collection = useCollection(viewerId, { includePokedex: false })
+  const comparison = useMemo(() => {
+    if (!viewerId || collection.status !== 'ok') return null
+    return compareDeck(cards.map(c => ({ ...c, tcgdex_ref: tcgdexRefOf(c) })), collection.items)
+  }, [cards, viewerId, collection.status, collection.items])
 
   const isOwner = !!session?.user?.id && deck?.user_id === session.user.id
   const [value, setValue] = useState(null) // { total, semPreco }
@@ -58,6 +72,26 @@ export default function DeckDetailPage() {
   function flash(msg) {
     setNotice(msg)
     setTimeout(() => setNotice(''), 4000)
+  }
+
+  async function sendMissing() {
+    if (sending || !comparison?.wishes.length) return
+    setSending(true)
+    let added = 0
+    try {
+      const { wishes } = comparison
+      for (let i = 0; i < wishes.length; i += WISHLIST_BULK_MAX) {
+        const result = await addManyToWishlist(wishes.slice(i, i + WISHLIST_BULK_MAX))
+        if (result.error) throw new Error(result.error)
+        added += result.added
+      }
+      flash(added === 0 ? 'Todas já estavam na Lista de desejos.'
+        : added === 1 ? '1 carta adicionada à Lista de desejos.' : `${added} cartas adicionadas à Lista de desejos.`)
+    } catch {
+      flash('Não foi possível enviar todas as cartas. Tente novamente.')
+    } finally {
+      setSending(false)
+    }
   }
 
   // Rota pública: espera o login ser recuperado antes de decidir se o dono pode ver o deck privado
@@ -243,6 +277,29 @@ export default function DeckDetailPage() {
             : cover && <span className="text-sm text-gray-500 dark:text-gray-400 ml-auto">Capa: {cover.name}{deck.cover_card_id ? '' : ' (automática)'}</span>}
         </div>
 
+        {viewerId && cards.length > 0 && (
+          <section aria-label="Fichários e Excesso" className="superficie-vidro rounded-xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-sm text-gray-800 dark:text-gray-200">
+            <div role="status">
+              <h2 className="font-bold">Fichários e Excesso</h2>
+              {comparison ? (
+                <p>
+                  Tenho {total - comparison.missing - comparison.unknown} de {total}
+                  {comparison.missing > 0
+                    ? (comparison.missing === 1 ? ' · Falta 1 carta' : ` · Faltam ${comparison.missing} cartas`)
+                    : !comparison.unknown && ' · Deck completo'}
+                  {comparison.unknown > 0 && ` · Sem identificação: ${comparison.unknown}`}
+                </p>
+              ) : collection.status === 'error' ? 'Não foi possível consultar sua coleção.' : 'Conferindo cartas…'}
+            </div>
+            {comparison?.missing > 0 && (
+              <button type="button" onClick={sendMissing} disabled={sending}
+                className="rounded-lg px-3 py-2 font-semibold bg-violet-700 hover:bg-violet-800 text-white disabled:opacity-60 dark:bg-violet-600 dark:hover:bg-violet-700">
+                {sending ? 'Adicionando…' : 'Adicionar faltantes à Lista de desejos'}
+              </button>
+            )}
+          </section>
+        )}
+
         {cards.length === 0 && (
           <p className="text-sm text-gray-500 dark:text-gray-400">{isOwner ? 'Deck vazio. Use "🔎 Buscar carta" para adicionar cartas.' : 'Este deck ainda não tem cartas.'}</p>
         )}
@@ -257,6 +314,7 @@ export default function DeckDetailPage() {
               <ul className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(120px,1fr))]">
                 {list.map(card => {
                   const isCover = cover?.id === card.id
+                  const needed = comparison?.byCard.get(card.id)
                   return (
                     <li key={card.id} className="flex flex-col gap-1.5">
                       <button type="button" onClick={() => card.image_url && setZoomId(card.id)} aria-label={`Ver ${card.name} de perto`}
@@ -268,6 +326,13 @@ export default function DeckDetailPage() {
                         {isCover && <span className="absolute top-1 left-1 text-sm" aria-hidden="true">⭐</span>}
                       </button>
                       <p className="text-xs font-semibold text-gray-800 truncate dark:text-gray-200" title={card.name}>{card.name}</p>
+                      {comparison && (
+                        <span className={`self-start rounded-md px-2 py-1 text-xs font-semibold ${needed === 0
+                          ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                          : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}`}>
+                          {needed == null ? 'Sem identificação' : needed === 0 ? '✓ Tenho' : needed === 1 ? 'Falta 1' : `Faltam ${needed}`}
+                        </span>
+                      )}
                       {isOwner && (
                         <div className="flex items-center gap-1">
                           <button type="button" onClick={() => changeQuantity(card, -1)} aria-label={`Tirar uma ${card.name}`}
