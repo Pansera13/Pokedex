@@ -1,0 +1,4 @@
+- [x] Incluir tipos e geração dos 1.025 Pokémon pelo número nacional.
+- [x] Compartilhar filtros de nome, tipo, geração, idioma e raridade no PC e celular.
+- [x] Exibir uma edição compatível com todos os critérios de carta.
+- [x] Validar catálogo, paginação, combinações sem resultados, limpeza e layout.

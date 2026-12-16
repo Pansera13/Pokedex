@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { filterGallery } from '../lib/galleryFilters'
+import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
 import { keepIfSame } from '../lib/collectionEvents'
 import { useAutoRefresh } from './useAutoRefresh'
@@ -7,12 +9,11 @@ const PAGE = 1000 // limite de linhas por consulta do Supabase
 
 // Cartas da Pokédex do usuário para a galeria (PC e celular), relidas a cada 15 s.
 // Filtra pelo usuário: o banco também deixa ler cartas de perfis públicos, que não são dele.
-// cardMap: { [pokemon_id]: { imageUrl (só da carta destaque), collection } } · collections: nomes em ordem
 async function loadPokedexCards(userId) {
   const rows = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase.from('cards')
-      .select('id, pokemon_id, image_url, collection, is_featured')
+      .select('id, pokemon_id, image_url, collection, is_featured, rarity, language')
       .eq('user_id', userId)
       .order('id')
       .range(from, from + PAGE - 1)
@@ -20,19 +21,12 @@ async function loadPokedexCards(userId) {
     rows.push(...data)
     if (data.length < PAGE) break
   }
-  const cardMap = {}
-  const names = new Set()
-  for (const c of rows) {
-    if (c.collection) names.add(c.collection)
-    if (c.is_featured) cardMap[c.pokemon_id] = { imageUrl: c.image_url, collection: c.collection }
-    else if (!cardMap[c.pokemon_id]) cardMap[c.pokemon_id] = { imageUrl: null, collection: c.collection }
-  }
-  return { cardMap, collections: [...names].sort() }
+  const names = new Set(rows.map(c => c.collection).filter(Boolean))
+  return { cards: rows, collections: [...names].sort() }
 }
 
-export function usePokedexCards(userId) {
-  const [state, setState] = useState({ cardMap: {}, collections: [], loading: true })
-
+export function usePokedexCards(userId, searchParams) {
+  const [state, setState] = useState({ cards: [], collections: [], loading: true })
   const reload = useCallback(async ({ isStale }) => {
     const next = await loadPokedexCards(userId)
     if (!isStale()) setState(prev => keepIfSame(prev, { ...next, loading: false }))
@@ -48,5 +42,6 @@ export function usePokedexCards(userId) {
   }, [userId])
 
   useAutoRefresh(reload, { enabled: !!userId, key: userId })
-  return state
+  const gallery = useMemo(() => filterGallery(pokemonData, state.cards, searchParams), [state.cards, searchParams])
+  return { ...gallery, collections: state.collections, loading: state.loading }
 }

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
-import pokemonData from '../data/pokemon.json'
 import { supabase } from '../lib/supabase'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
@@ -104,7 +103,7 @@ export default function MobileGalleryPage() {
   const { session } = useAuth()
   const [userSettings, updateUserSettings] = useUserSettings(session?.user?.id)
   const [searchParams, setSearchParams] = useSearchParams()
-  const { cardMap, collections, loading } = usePokedexCards(session.user.id) // relê a cada 15 s
+  const { cardMap, collections, loading, filtered, hasActiveFilters } = usePokedexCards(session.user.id, searchParams) // relê a cada 15 s
   const [showFilters, setShowFilters] = useState(false)
   const contentRef = useRef(null)
   const [containerWidth, setContainerWidth] = useState(0)
@@ -245,22 +244,6 @@ export default function MobileGalleryPage() {
   const cardWidth = containerWidth > 0 ? (containerWidth - binderChromeW(1) - GAP * (cols - 1)) / cols : 0
   const cardHeight = cardWidth * CARD_RATIO
 
-  const minNum = parseInt(searchParams.get('min') || '1')
-  const maxNum = parseInt(searchParams.get('max') || '1025')
-  const region = searchParams.get('region') || ''
-  const collection = searchParams.get('collection') || ''
-  const status = searchParams.get('status') || 'all'
-  const hasActiveFilters = region || collection || status !== 'all' || minNum !== 1 || maxNum !== 1025
-
-  const filtered = useMemo(() => pokemonData.filter(p => {
-    if (p.id < minNum || p.id > maxNum) return false
-    if (region && p.region !== region) return false
-    const card = cardMap[p.id]
-    if (status === 'registered' && !card) return false
-    if (status === 'unregistered' && card) return false
-    if (collection && card?.collection !== collection) return false
-    return true
-  }), [cardMap, minNum, maxNum, region, collection, status])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage))
   const currentPage = Math.min(page, totalPages)
@@ -283,7 +266,7 @@ export default function MobileGalleryPage() {
     next.set('cols', String(cc)); next.set('rows', String(rr)); next.set('page', '1')
     setSearchParams(next)
   }
-  const setFilterParams = next => { next.delete('page'); setSearchParams(next) }
+  const setFilterParams = next => { next.delete('page'); setSearchParams(next, { replace: true }) }
 
   function handleCardScanned(prefill) {
     setShowScanner(false)
@@ -297,7 +280,7 @@ export default function MobileGalleryPage() {
   return (
     <div className="min-h-full bg-por-do-sol flex flex-col">
       <header className="superficie-vidro shadow-sm shrink-0 sticky top-0 z-10 backdrop-blur-md">
-        <div className="px-4 py-3 flex items-center gap-3">
+        <div className="px-3 py-2 flex flex-wrap items-center gap-2">
           <button onClick={() => navigate('/ficharios?mode=mobile')} className="text-sm font-medium text-gray-500 hover:text-gray-800 transition-colors shrink-0 dark:text-gray-400 dark:hover:text-gray-200">← Voltar</button>
           <h1 className="text-lg font-bold text-gray-900 flex-1 text-center dark:text-gray-100">Pokédex Mobile</h1>
           <span className="text-sm text-gray-400 shrink-0 dark:text-gray-500">{loading ? '...' : `${filtered.length} / 1025`}</span>
@@ -319,14 +302,17 @@ export default function MobileGalleryPage() {
               )}
             </>
           )}
-          <button onClick={() => setShowFilters(v => !v)} className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${showFilters ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500' : 'text-gray-600 border-gray-300 hover:bg-gray-100 dark:text-gray-300 dark:border-white/20 dark:hover:bg-white/10'}`}>
+          <button aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)} className={`shrink-0 text-sm font-medium px-3 py-1 rounded-lg border transition-colors ${showFilters ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500' : 'text-gray-600 border-gray-300 hover:bg-gray-100 dark:text-gray-300 dark:border-white/20 dark:hover:bg-white/10'}`}>
             Filtros {hasActiveFilters ? '●' : ''}
           </button>
+          {showFilters && HAS_CAMERA && (
+            <button aria-label="Escanear carta" onClick={() => setShowScanner(true)} className="rounded-lg px-3 py-1 bg-violet-600 text-white dark:bg-violet-500">📷</button>
+          )}
         </div>
 
         {showFilters && (
-          <div className="border-t border-gray-100 px-4 py-3 dark:border-white/10">
-            <FilterPanel searchParams={searchParams} setSearchParams={setFilterParams} collections={collections} hasActiveFilters={!!hasActiveFilters}
+          <div className="max-h-[49dvh] overflow-y-auto border-t border-gray-100 px-3 py-2 dark:border-white/10">
+            <FilterPanel gallery searchParams={searchParams} setSearchParams={setFilterParams} collections={collections} hasActiveFilters={!!hasActiveFilters}
               onClear={() => { const next = new URLSearchParams(); next.set('cols', String(cols)); next.set('rows', String(rows)); setSearchParams(next) }}
             />
           </div>
@@ -394,8 +380,9 @@ export default function MobileGalleryPage() {
       </div>
 
       <div className="h-20 shrink-0" />
-      {HAS_CAMERA && (
+      {HAS_CAMERA && !showFilters && (
         <button
+          aria-label="Escanear carta"
           onClick={() => setShowScanner(true)}
           className="fixed bottom-20 left-4 z-10 w-12 h-12 rounded-full bg-violet-600 text-white shadow-lg flex items-center justify-center active:scale-95 transition-transform dark:bg-violet-500"
         >

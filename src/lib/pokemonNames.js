@@ -1,4 +1,4 @@
-import pokemonData from '../data/pokemon.json'
+import pokemonData from '../data/pokemon.json' with { type: 'json' }
 
 // Nome → Pokémon da Pokédex nacional, tolerante a acentos, espaços, pontuação e ♀/♂.
 // "Nidoran♀" → "nidoranf" (igual a "Nidoran F" do pokemon.json)
