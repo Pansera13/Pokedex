@@ -124,6 +124,32 @@ export async function setCover(deckId, cardId) {
   return error || !data?.length ? fail(error, 'O banco não confirmou a alteração.') : null
 }
 
+const CATEGORIES = ['Pokemon', 'Trainer', 'Energy']
+const ENERGY_TYPES = ['Normal', 'Basic', 'Special']
+const TCGDEX_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/
+const text = (value, max) => (value == null ? null : String(value).replace(/\s+/g, ' ').trim().slice(0, max) || null)
+const oneOf = (value, list) => (list.includes(value) ? value : null)
+
+// Linha de deck_cards a partir de uma carta da busca (getCardDetails). Os dados vêm da TCGdex:
+// só entram com o formato esperado (imagem do servidor da TCGdex, tipo conhecido, textos com tamanho máximo)
+function deckCardRow(deckId, prefill, quantity) {
+  const hp = Number(prefill.hp)
+  return {
+    deck_id: deckId,
+    tcgdex_id: typeof prefill.tcgdexId === 'string' && TCGDEX_ID.test(prefill.tcgdexId) ? prefill.tcgdexId : null,
+    name: text(prefill.name, 120) ?? 'Carta',
+    image_url: typeof prefill.image_url === 'string' && prefill.image_url.startsWith('https://assets.tcgdex.net/') ? prefill.image_url.slice(0, 500) : null,
+    category: oneOf(prefill.category, CATEGORIES),
+    energy_type: oneOf(prefill.energyType, ENERGY_TYPES),
+    rarity: text(prefill.rarity, 40),
+    hp: Number.isInteger(hp) && hp > 0 && hp < 1000 ? hp : null,
+    language: text(prefill.language, 10),
+    set_name: text(prefill.setName ?? prefill.collection, 120),
+    local_id: text(prefill.localId, 12),
+    quantity: Math.max(1, Math.min(MAX_QUANTITY, Math.trunc(quantity) || 1)),
+  }
+}
+
 // Adiciona uma carta vinda da TCGdex; se a mesma versão (id + idioma) já está no deck, soma a quantidade
 export async function addCardToDeck(deckId, cards, prefill, quantity = 1) {
   const same = cards.find(c => c.tcgdex_id && c.tcgdex_id === prefill.tcgdexId && c.language === prefill.language)
@@ -131,21 +157,29 @@ export async function addCardToDeck(deckId, cards, prefill, quantity = 1) {
     const err = await setCardQuantity(same.id, same.quantity + quantity)
     return err ? { error: err } : { card: { ...same, quantity: Math.min(MAX_QUANTITY, same.quantity + quantity) } }
   }
-  const { data, error } = await supabase.from('deck_cards').insert({
-    deck_id: deckId,
-    tcgdex_id: prefill.tcgdexId ?? null,
-    name: prefill.name ?? 'Carta',
-    image_url: prefill.image_url ?? null,
-    category: prefill.category ?? null,
-    energy_type: prefill.energyType ?? null,
-    rarity: prefill.rarity ?? null,
-    hp: prefill.hp ?? null,
-    language: prefill.language ?? null,
-    set_name: prefill.setName ?? prefill.collection ?? null,
-    local_id: prefill.localId ?? null,
-    quantity: Math.min(MAX_QUANTITY, quantity),
-  }).select('*').single()
+  const { data, error } = await supabase.from('deck_cards').insert(deckCardRow(deckId, prefill, quantity)).select('*').single()
   return error ? { error: error.message } : { card: data, isNew: true }
+}
+
+// Deck novo já com as cartas (importação do PTCGL). entries: [{ prefill, quantity }].
+// A mesma carta em mais de uma linha vira uma linha só. Se as cartas não gravarem, o deck criado é apagado.
+export async function createDeckWithCards(name, entries) {
+  const merged = new Map()
+  for (const { prefill, quantity } of entries) {
+    const key = `${prefill.tcgdexId ?? prefill.name}|${prefill.language ?? ''}`
+    const prev = merged.get(key)
+    merged.set(key, { prefill, quantity: (prev?.quantity ?? 0) + quantity })
+  }
+  if (!merged.size) return { error: 'Nenhuma carta para gravar.' }
+  const { id, error } = await createDeck(name)
+  if (error) return { error }
+  const rows = [...merged.values()].map(e => deckCardRow(id, e.prefill, e.quantity))
+  const { error: cardsError } = await supabase.from('deck_cards').insert(rows)
+  if (cardsError) {
+    const cleanupError = await deleteDeck(id) // não deixa um deck vazio para trás
+    return { error: cleanupError ? `${cardsError.message} Um deck vazio ficou criado; apague-o em Meus decks.` : cardsError.message }
+  }
+  return { id }
 }
 
 export async function setCardQuantity(cardId, quantity) {

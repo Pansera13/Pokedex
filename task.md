@@ -2,6 +2,10 @@
 
 ## Agora
 
+**18/12/2026 · Colagem em Buscar carta** — A branch `feat/colar-imagem-carta` adiciona leitura de uma imagem por vez no campo da busca. A implementação é local, sem publicação. A importação e a exportação continuam com mudanças locais separadas, ainda sem commit.
+
+**18/12/2026 · Importar e exportar (em andamento)** — Branch `feat/importar-exportar`, criada a partir de `docs/entrega-claude-2026-12-18` (código de `fb55c87`). Sem commit, sem push e sem SQL. Importação de deck do Pokémon TCG Live com revisão, exportação em CSV, PDF (página `/imprimir/...`) e lista do PTCGL. Os 38 testes Node e o build passam, e a busca na TCGdex foi conferida com uma lista real. Os achados dos revisores de React e de segurança foram corrigidos. Telas testadas logado em 18/12 (ver Passagens). Pronto para commit, quando o usuário pedir.
+
 **18/12/2026 · Retomada pelo Claude** — A branch `docs/entrega-claude-2026-12-18` parte de `a67f436`. O código do aplicativo permanece igual ao de `fb55c87`. O [guia de continuidade](docs/README.md) reúne os mapas, os testes e os scripts SQL. O [inventário de assets](assets/README.md) acompanha os dois modelos GLB e a referência em PNG.
 
 **Onde paramos** — A última funcionalidade publicada permite ajustar as cópias de uma carta por deck. A conferência ignora a Pokédex, inclusive as folhas extras. A indicação de falta pode ser correta mesmo quando o usuário tem a carta na Pokédex. A quantidade manual registra cópias disponíveis para aquele deck sem mover cartas. A lista de 60 cartas e a disponibilidade física são dados diferentes.
@@ -27,6 +31,7 @@ A Pokédex TCG é um gerenciador de coleção de cartas. A interface em portugu�
 | Progresso | Preços em reais, estatísticas, medalhas, lista de desejos e acompanhamento de cartas oficiais e secretas por coleção |
 | Comunidade | Perfis públicos, Explorar, curtidas, comentários e trocas com confirmação das duas partes |
 | Sincronização | Consultas periódicas nas telas participantes, pausa durante edição e avisos entre abas |
+| Importar e exportar | Deck novo a partir da lista do Pokémon TCG Live (com revisão), CSV e PDF de inventário da coleção, fichário ou deck, e lista do PTCGL do deck (branch `feat/importar-exportar`, ainda não publicada) |
 
 O [inventário](assets/README.md) registra os arquivos 3D disponíveis para referência. A cópia dos modelos não altera o visual do aplicativo.
 
@@ -37,10 +42,66 @@ O [inventário](assets/README.md) registra os arquivos 3D disponíveis para refe
 - [ ] Testar PC e celular com a mesma conta e depois com outra conta pública. Conferir se cada galeria mostra apenas as próprias cartas.
 - [ ] Repetir o teste de edição em fichários e decks, incluindo uma gravação enquanto outra aba está aberta.
 - [ ] Conferir se os modelos recuperados são as versões finais e se as cartas atravessam a tampa durante o fechamento.
+- [x] Importar e exportar (`feat/importar-exportar`): importação, revisão, lista do PTCGL de ida e volta, CSV e PDF testados logado.
+- [ ] Abrir o CSV no Excel de verdade e salvar um PDF pela janela de impressão (no teste, os dois foram conferidos pela página e pelo conteúdo gerado).
+- [ ] Conferir a exportação de um deck público de outra pessoa (não havia nenhum no banco).
 
 **Limites conhecidos da atualização automática** — o último teste registrado deixou de fora as folhas extras da Pokédex, as sugestões de trocas, o Explorar e o nome do fichário aberto. As propostas de troca já são atualizadas. Confirmar o escopo antes de ampliar a funcionalidade.
 
 ## Passagens
+
+### 18/12/2026 — reconhecimento de imagem colada
+
+`CardSearch.jsx` recebe a foto no evento de colagem e usa o OCR existente. A seleção da edição é manual. [Escopo e roteiro](openspec/changes/colar-imagem-carta/proposal.md). No Chromium, a leitura local identificou Riolu e a lista incluiu 076/132 com respostas públicas da TCGdex reproduzidas no teste. Também foram conferidos texto colado, imagem inválida e troca para busca digitada durante a leitura. A sessão foi simulada. Os 43 testes Node passaram na última execução e o build gerou o aviso de tamanho do pacote principal. Falta validar em celular físico.
+
+### 18/12/2026 — importar e exportar em massa (Claude)
+
+Plano aprovado: PDF pela opção A ("Salvar como PDF" do navegador, sem biblioteca nova), e a importação só cria deck novo. Branch `feat/importar-exportar`.
+
+**Feito**
+- `lib/ptcgl.js`: lê e gera a lista do PTCGL, agrupa linhas repetidas (até 60 cópias) e compara nomes.
+- `lib/deckImport.js`: procura cada carta pela sigla e pelo número e confere o nome. Quando o número é de outra carta, pede para escolher a versão. Se não achar, busca pelo nome em inglês. Se a TCGdex não responder, oferece "Tentar de novo".
+- `DeckImportDialog`: tela de revisão.
+- `createDeckWithCards`: só grava campos com formato conhecido. Se a gravação falhar, apaga o deck e avisa se a limpeza falhar.
+- `ExportMenu`, `lib/inventory.js` (preço pago só das views privadas; valor com a origem: manual, mercado, sem cotação ainda ou sem preço), `lib/exportCsv.js` e `PrintInventoryPage`.
+
+**Testado**
+- 38 testes Node e o build.
+- Busca com uma lista real em cerca de 1,5 s:
+  - as siglas foram achadas exatas, incluindo `PR-SV` e `Basic {L} Energy SVE 4`;
+  - as linhas repetidas foram somadas;
+  - `Charizard ex SVI 57` foi apontada como outra carta (Wugtrio).
+- Regras de acesso de `decks` e `deck_cards` conferidas no banco, só leitura.
+
+**Testado logado (18/12)**
+- Importação pela tela, com uma lista de 9 linhas:
+  - 6 cartas encontradas, 2 para conferir (Charizard com número de outra carta e Rare Candy sem sigla) e 1 linha ignorada;
+  - linhas repetidas somadas;
+  - quantidade editada (apagar e digitar);
+  - versão trocada;
+  - deck criado privado, com 26 cartas em inglês.
+- A lista do PTCGL exportada e reimportada achou as 8 cartas com os mesmos ids.
+- Coleção: 724 cartas em ~8 s. As cartas "sem cotação ainda" caíram de 147 para 65 na 2ª geração, como esperado.
+- Excesso: 219 cartas em 108 espaços. O nome passou a vir da TCGdex quando o espaço não tem Pokémon nem observação; antes saía o nome da coleção.
+- Página do PDF: sem o menu e com as imagens.
+- Privacidade e erros:
+  - o fichário de outra pessoa foi recusado;
+  - um endereço inválido mostra "Endereço inválido.";
+  - o console ficou sem erros.
+- A energia básica de SVE fica sem imagem porque a TCGdex não tem a imagem.
+
+**Pendente**
+- Os limites de nome, imagem e tipo em `deck_cards` existem só no app, sem constraint no banco.
+
+**Dados de teste:** o deck "TESTE importação (apagar)" foi criado e apagado. Não ficou nada no banco.
+
+**Depois, no mesmo dia**
+- Lista copiada do Limitless: cabeçalho `Pokémon (19.15)` e quantidades com média (`3.46`).
+- A média é arredondada. As que ficam em 0 entram desmarcadas, com a média ao lado, para o usuário incluir.
+- Botão "Colar da área de transferência".
+- Testado com a lista do deck 332 do Limitless: 40 cartas encontradas em 3,7 s, 17 desmarcadas e 58 cartas.
+- Testado também: marcar uma carta inclui 1 cópia, e fechar pergunta antes de descartar.
+- Liga Pokémon: descartado a pedido do usuário. O site bloqueia o acesso automático com uma verificação anti-robô (Cloudflare), e não chegamos a ver os formatos de "copiar" e "baixar" o deck.
 
 ### 18/12/2026 — documentação e materiais para o Claude
 

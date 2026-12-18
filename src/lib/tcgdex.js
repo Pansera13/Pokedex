@@ -72,16 +72,20 @@ export async function findCardsByNumber({ number, total }) {
   }, ptSets, enSets).filter(c => total == null || c.total === total)
 }
 
-// Cartas cujo nome contém o texto (em português ou inglês)
-export async function findCardsByName(name) {
+// Cartas cujo nome contém o texto (em português ou inglês).
+// strict: falha da TCGdex vira erro (não "nenhuma carta"); englishOnly: só em inglês (importação do PTCGL)
+export async function findCardsByName(name, { strict = false, englishOnly = false } = {}) {
   const q = encodeURIComponent(name.trim())
   const [ptSets, enSets, ptCards, enCards] = await Promise.all([
-    getSets('pt'), getSets('en'), get(`/pt/cards?name=${q}`), get(`/en/cards?name=${q}`),
+    englishOnly ? new Map() : getSets('pt'),
+    getSets('en'),
+    englishOnly ? [] : get(`/pt/cards?name=${q}`, 2, strict),
+    get(`/en/cards?name=${q}`, 2, strict),
   ])
   const results = mergeLanguages({ pt: ptCards ?? [], en: enCards ?? [] }, ptSets, enSets)
 
   // Nomes que mudam na tradução (ex: Juiz → Judge): busca o nome em inglês carta a carta, se forem poucas
-  const missing = results.filter(c => !c.englishName)
+  const missing = results.filter(c => !c.englishName && /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/.test(c.id))
   if (missing.length > 0 && missing.length <= 40) {
     await Promise.all(missing.map(async c => {
       c.englishName = (await get(`/en/cards/${encodeURIComponent(c.id)}`))?.name ?? null
@@ -172,7 +176,7 @@ export async function getCardDetails(card) {
     ?? (isPokemon ? pokemonIdFromCardName(english?.name ?? info?.name ?? card.name) : null)
   return {
     pokemonId,
-    image_url: card.image ? `${card.image}/high.webp` : null,
+    image_url: isTcgdexAsset(card.image) ? `${card.image}/high.webp` : null,
     collection: info?.set?.name ?? card.setName,
     rarity: mapRarity(english?.rarity ?? info?.rarity),
     language: LANG_MAP[card.lang] ?? 'OTHER',
@@ -253,4 +257,74 @@ export async function getSetCards(setId) {
     partial: enRes.status === 'rejected', // inglês falhou: pode faltar carta que só existe em inglês
     cards: [...cards.values()].map(c => ({ ...c, image_url: isTcgdexAsset(c.image) ? `${c.image}/high.webp` : null })),
   }
+}
+
+// ── Listas do Pokémon TCG Live (importar / exportar deck) ────────────────────
+
+// Siglas de promo do PTCGL que a TCGdex registra com outro nome
+const PTCGL_PROMO_CODES = { 'PR-SV': 'SVP', 'PR-SW': 'SWSHP', 'PR-SM': 'SMP', 'PR-XY': 'XYP', 'PR-BLW': 'BWP', 'PR-HS': 'HGSSP', 'PR-DPP': 'DPP' }
+const TCGDEX_TO_PTCGL = Object.fromEntries(Object.entries(PTCGL_PROMO_CODES).map(([ptcgl, tcgdex]) => [tcgdex, ptcgl]))
+const SET_CODE = /^[A-Z][A-Z0-9]{1,5}(-[A-Z0-9]{1,4})?$/
+
+// Uma consulta por sigla/set/carta durante a sessão; falha não fica guardada (tenta de novo na próxima vez)
+function cached(map, key, load) {
+  if (!map.has(key)) map.set(key, load().catch(err => { map.delete(key); throw err }))
+  return map.get(key)
+}
+
+// Sigla oficial (SVI, PAL, MEW, PR-SV…) → id do set na TCGdex (sv01…) ou null se não existir
+const setByCode = new Map()
+export function findSetByCode(code) {
+  const ptcgl = String(code ?? '').toUpperCase()
+  if (!SET_CODE.test(ptcgl)) return Promise.resolve(null)
+  const official = PTCGL_PROMO_CODES[ptcgl] ?? ptcgl
+  return cached(setByCode, official, async () => {
+    const list = await get(`/en/sets?abbreviation.official=eq:${encodeURIComponent(official)}`, 2, true)
+    const id = Array.isArray(list) ? list[0]?.id : null
+    return typeof id === 'string' && VALID_SET_ID.test(id) ? id : null
+  })
+}
+
+// Set em inglês (como no PTCGL): { id, name, code, cards: [{ id, localId, name, image }] } ou null
+const englishSets = new Map()
+function getEnglishSet(setId) {
+  if (typeof setId !== 'string' || !VALID_SET_ID.test(setId) || setId.includes('..')) return Promise.resolve(null)
+  return cached(englishSets, setId, async () => {
+    const d = await get(`/en/sets/${encodeURIComponent(setId)}`, 2, true)
+    if (d?.id !== setId || !Array.isArray(d.cards)) return null
+    return {
+      id: setId,
+      name: String(d.name ?? setId),
+      code: d.abbreviation?.official ?? null,
+      cards: d.cards.map(c => ({ id: c.id, localId: c.localId, name: c.name, image: isTcgdexAsset(c.image) ? c.image : null })),
+    }
+  })
+}
+
+export async function getSetCardList(setId) {
+  return (await getEnglishSet(setId))?.cards ?? []
+}
+
+// Sigla que o PTCGL usa para o set (sv01 → SVI, svp → PR-SV) ou null
+export async function setCodeOf(setId) {
+  const code = (await getEnglishSet(setId))?.code
+  return code ? (TCGDEX_TO_PTCGL[code] ?? code) : null
+}
+
+// Carta em inglês (nome que o PTCGL reconhece, tipo, imagem) ou null
+const englishCards = new Map()
+export function getEnglishCard(cardId) {
+  if (typeof cardId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/.test(cardId)) return Promise.resolve(null)
+  return cached(englishCards, cardId, () => get(`/en/cards/${encodeURIComponent(cardId)}`, 2, true).then(d => (d?.id === cardId ? d : null)))
+}
+
+// Nome da carta (em português; se não houver, em inglês) para quem só tem o id, ex.: espaços do Excesso cadastrados em lote
+const cardNames = new Map()
+export function getCardName(cardId) {
+  if (typeof cardId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/.test(cardId)) return Promise.resolve(null)
+  const path = `/cards/${encodeURIComponent(cardId)}`
+  return cached(cardNames, cardId, async () => {
+    const valid = d => (d?.id === cardId && typeof d.name === 'string' ? d.name.slice(0, 120) : null)
+    return valid(await get(`/pt${path}`)) ?? valid(await get(`/en${path}`))
+  })
 }

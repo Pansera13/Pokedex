@@ -49,6 +49,9 @@ src/pages/SetDetailPage.jsx /sets/:id: grade do set (?filtro=tenho|faltam), ✓ 
 src/components/SetProgressBar.jsx barra; src/lib/tcgdex.js listSets/getSetCards; src/lib/sets.js isSecretCard/ownedBySet/setCompletion
 src/hooks/useAutoRefresh.js releitura a cada 15 s (paused, key, isStale); src/lib/collectionEvents.js aviso entre abas + keepIfSame
 src/hooks/usePokedexCards.js cartas da galeria PC/celular (só do usuário, relidas a cada 15 s)
+src/components/DeckImportDialog.jsx importar deck do PTCGL (colar/.txt → revisão → deck novo); src/lib/ptcgl.js ler/gerar lista; src/lib/deckImport.js busca na TCGdex
+src/components/ExportMenu.jsx "Exportar ▾" (CSV, PDF, lista PTCGL); src/lib/inventory.js dados do inventário; src/lib/exportCsv.js CSV
+src/pages/PrintInventoryPage.jsx /imprimir/colecao | /imprimir/fichario/:id | /imprimir/deck/:id (fora do AppShell, para imprimir/salvar PDF)
 src/lib/social.js getLikes/setLiked/likeCounts, listComments/addComment/deleteComment, recentCards (feed)
 src/components/LikeButton.jsx, Comments.jsx, RecentFeed.jsx curtir, comentários (gaveta no fichário, fim da página no deck), feed no Explorar
 src/hooks/useCollection.js carga única da coleção (cards + espaços de fichários) para o perfil

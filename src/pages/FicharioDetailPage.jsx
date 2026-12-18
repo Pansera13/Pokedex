@@ -10,6 +10,7 @@ import Binder, { BinderPage, EmptyPocket, binderChromeH, binderChromeW, contentB
 import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
 import LikeButton from '../components/LikeButton'
+import ExportMenu from '../components/ExportMenu'
 import { CommentsButton } from '../components/Comments'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
@@ -1127,6 +1128,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
               {copied ? '✓ Copiado!' : 'Copiar link'}
             </button>
           )}
+          {isOwner && <ExportMenu kind="fichario" id={fichario.id} title={displayName} />}
           <LikeButton key={`l${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} isPublic={fichario.is_public} />
           <CommentsButton key={`c${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} ownerId={fichario.user_id} isPublic={fichario.is_public} />
         </div>
@@ -1226,6 +1228,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
               {copied ? '✓' : '🔗'}
             </button>
           )}
+          {isOwner && <ExportMenu kind="fichario" id={fichario.id} title={displayName} />}
           <LikeButton key={`l${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} isPublic={fichario.is_public} />
           <CommentsButton key={`c${fichario.id}`} target={{ type: 'fichario', id: fichario.id }} ownerId={fichario.user_id} isPublic={fichario.is_public} compact />
         </div>

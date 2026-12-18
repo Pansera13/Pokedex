@@ -7,6 +7,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import CollectionValue from '../components/CollectionValue'
+import ExportMenu from '../components/ExportMenu'
 import CollectionStats from '../components/CollectionStats'
 import Achievements from '../components/Achievements'
 import { useCollection } from '../hooks/useCollection'
@@ -221,6 +222,9 @@ export default function ProfilePage() {
 
       {session?.user?.id && (
         <div className="w-full max-w-3xl mx-auto px-6 pb-10 flex flex-col gap-8">
+          <div className="flex items-center justify-end -mb-4">
+            <ExportMenu kind="colecao" title="Minha coleção" />
+          </div>
           <CollectionValue collection={collection} />
           <CollectionStats collection={collection} />
           <Achievements collection={collection} />

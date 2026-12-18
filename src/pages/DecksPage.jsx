@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { listMyDecks, createDeck } from '../lib/decks'
 import Deckbox from '../components/Deckbox'
+import DeckImportDialog from '../components/DeckImportDialog'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { keepIfSame } from '../lib/collectionEvents'
 
@@ -13,6 +14,7 @@ export default function DecksPage() {
   const [error, setError] = useState('')
   const [newName, setNewName] = useState('')
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false) // janela "Importar deck do Pokémon TCG Live"
 
   useEffect(() => {
     let cancelled = false
@@ -28,7 +30,7 @@ export default function DecksPage() {
   useAutoRefresh(async ({ isStale }) => {
     const { decks: list, error: err } = await listMyDecks(session.user.id)
     if (!err && !isStale()) setDecks(prev => keepIfSame(prev, list))
-  }, { key: session.user.id, paused: creating })
+  }, { key: session.user.id, paused: creating || importing })
 
   async function handleCreate(e) {
     e.preventDefault()
@@ -64,6 +66,11 @@ export default function DecksPage() {
             {creating ? 'Criando…' : '+ Novo deck'}
           </button>
         </form>
+        <button type="button" onClick={() => setImporting(true)}
+          className="self-start -mt-3 text-sm px-3 py-1.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-white/60 dark:border-white/15 dark:text-gray-200 dark:hover:bg-white/10">
+          Importar deck do Pokémon TCG Live
+        </button>
+        {importing && <DeckImportDialog onClose={() => setImporting(false)} onCreated={id => navigate(`/decks/${id}`)} />}
         {error && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{error}</p>}
 
         {decks === null && !error && <p className="text-sm text-gray-400 dark:text-gray-500">Carregando…</p>}

@@ -19,6 +19,7 @@ import CardZoomViewer from '../components/CardZoomViewer'
 import ConfirmDialog from '../components/ConfirmDialog'
 import DeckCoverDialog from '../components/DeckCoverDialog'
 import LikeButton from '../components/LikeButton'
+import ExportMenu from '../components/ExportMenu'
 import Comments from '../components/Comments'
 
 const SECTIONS = [
@@ -285,6 +286,8 @@ function DeckDetail({ id, session, authLoading }) {
                 Excluir deck
               </button>
             )}
+            {/* Deck público pode ser exportado por quem o vê (não tem dado de compra); fichário só pelo dono */}
+            {session && <ExportMenu kind="deck" id={deck.id} title={deck.name} />}
             <LikeButton key={deck.id} target={{ type: 'deck', id: deck.id }} isPublic={deck.is_public} />
             {!isOwner && <span className="text-xs text-gray-400 dark:text-gray-500">Somente leitura</span>}
           </div>

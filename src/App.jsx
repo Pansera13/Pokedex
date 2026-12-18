@@ -19,6 +19,7 @@ import SetDetailPage from './pages/SetDetailPage'
 import PublicProfilePage from './pages/PublicProfilePage'
 import AuthGuard from './components/AuthGuard'
 import AppShell from './components/AppShell'
+import PrintInventoryPage from './pages/PrintInventoryPage'
 
 export default function App() {
   return (
@@ -46,6 +47,10 @@ export default function App() {
           <Route path="/sets" element={<SetsPage />} />
           <Route path="/sets/:id" element={<SetDetailPage />} />
         </Route>
+      </Route>
+      {/* Inventário para imprimir / salvar em PDF: sem o menu do topo */}
+      <Route element={<AuthGuard />}>
+        <Route path="/imprimir/:kind/:id?" element={<PrintInventoryPage />} />
       </Route>
     </Routes>
   )
