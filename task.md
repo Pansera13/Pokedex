@@ -50,6 +50,31 @@ O [inventário](assets/README.md) registra os arquivos 3D disponíveis para refe
 
 ## Passagens
 
+### 18/12/2026 — Home mais bonita (Claude)
+
+Branch `feat/home-painel`, criada em cima de `feat/importar-exportar` (commit `47ec1a1`). Só visual: os dados são os mesmos de antes.
+
+**Feito**
+- Boas-vindas com foto, nome e valor estimado da coleção (`useCollectionValue`, agora usado também pelo perfil).
+- Anel de progresso da Pokédex, com barras por região.
+- Cards coloridos com contagem animada (total de cartas, fichários, decks e Excesso).
+- Atalhos em blocos, com a câmera em destaque.
+- Últimas cartas em leque no PC e em carrossel no celular, com "há N dias".
+- Esqueletos durante a carga e estado de coleção vazia.
+
+**Testado**
+- Navegador em 1280 e 360 px, nos temas claro e escuro, sem rolagem lateral no celular.
+- O modo Auto reconheceu o celular pela largura.
+- Console sem erros, 43 testes e build.
+- Achados da revisão de React corrigidos: contraste do cabeçalho, esqueleto dentro de `<p>`, decks com erro, foco por teclado, "ontem" por dia de calendário e anel em 0%.
+
+**Ocorrência:** outra sessão trocou a pasta para `feat/colar-imagem-carta` enquanto a importação ainda não tinha commit, e o commit dela foi parar nessa branch. Foi corrigido só no git local, nada foi enviado:
+- a importação foi para `feat/importar-exportar` (`47ec1a1`);
+- `feat/colar-imagem-carta` voltou a ter só `a0cb127`.
+
+Conferir a branch antes de cada commit.
+
+
 ### 18/12/2026 — reconhecimento de imagem colada
 
 `CardSearch.jsx` recebe a foto no evento de colagem e usa o OCR existente. A seleção da edição é manual. [Escopo e roteiro](openspec/changes/colar-imagem-carta/proposal.md). No Chromium, a leitura local identificou Riolu e a lista incluiu 076/132 com respostas públicas da TCGdex reproduzidas no teste. Também foram conferidos texto colado, imagem inválida e troca para busca digitada durante a leitura. A sessão foi simulada. Os 43 testes Node passaram na última execução e o build gerou o aviso de tamanho do pacote principal. Falta validar em celular físico.
