@@ -2,11 +2,13 @@
 
 ## Agora
 
-**16/12/2026 · Produção verificada** — [Pokédex TCG](https://pokedex20-two.vercel.app/) usa o commit `fb55c87` de `feat/origens-cartas-deck`. A Vercel ativou `dpl_DbnBgdeQBZaLCtnUGTxKBnEcZEkH`. As migrações [physical_cards.sql](docs/sql/physical_cards.sql) e [deck_card_sources.sql](docs/sql/deck_card_sources.sql) já foram aplicadas no Supabase de produção. Não as execute outra vez.
+**18/12/2026 · Retomada pelo Claude** — A branch `docs/entrega-claude-2026-12-18` parte de `a67f436`. O código do aplicativo permanece igual ao de `fb55c87`. O [guia de continuidade](docs/README.md) reúne os mapas, os testes e os scripts SQL. O [inventário de assets](assets/README.md) acompanha os dois modelos GLB e a referência em PNG.
 
-**Retomada** — [Resumo para o Claude](LEIA-ME-CLAUDE.md). A branch `docs/continuidade-claude` parte de `fb55c87`. A referência local de `origin/main` estava em `d1980a3` e a `main` local em `264cb8b`. Não houve push nem merge na main nesta entrega. Publicar a main antiga pode retirar recursos e quebrar consultas às colunas privadas.
+**Onde paramos** — A última funcionalidade publicada permite ajustar as cópias de uma carta por deck. A conferência ignora a Pokédex, inclusive as folhas extras. A indicação de falta pode ser correta mesmo quando o usuário tem a carta na Pokédex. A quantidade manual registra cópias disponíveis para aquele deck sem mover cartas. A lista de 60 cartas e a disponibilidade física são dados diferentes.
 
-**Próximo passo** — validar com contas de teste em dois dispositivos a persistência de “Ajustar cópias” e o isolamento dos dados de compra. Siga o [roteiro de validação](docs/README.md#validacao). Abra uma branch por alteração antes de editar e conclua os testes antes de iniciar a próxima.
+**Última publicação conferida em 16/12** — [Pokédex TCG](https://pokedex20-two.vercel.app/) recebeu `fb55c87` de `feat/origens-cartas-deck` na Vercel (`dpl_DbnBgdeQBZaLCtnUGTxKBnEcZEkH`). As migrações [physical_cards.sql](docs/sql/physical_cards.sql) e [deck_card_sources.sql](docs/sql/deck_card_sources.sql) foram aplicadas no Supabase de produção. Não reaplique esses scripts. Confira a base antes de publicar, pois a main local estava atrás dessa entrega.
+
+**Próximo passo** — Em ambiente de teste, validar com duas contas e dois dispositivos a persistência de “Ajustar cópias” e o isolamento dos dados de compra. Siga o [roteiro](docs/README.md#validacao). Abra uma branch por alteração e conclua os testes antes de iniciar a próxima.
 
 **Excesso** — o último lote conferido em 15/12 tinha 219 cartas em 108 espaços. É um registro histórico. Confira o saldo atual antes de novos lotes e some cópias da mesma edição no espaço existente.
 
@@ -31,6 +33,7 @@ O [inventário](assets/README.md) registra os arquivos 3D disponíveis para refe
 ## O que falta validar
 
 - [x] Conferir a publicação de fb55c87 e a presença de “Ajustar cópias” no site.
+- [ ] Confirmar que as cópias soltas e origens persistem por usuário e deck e que compras ficam visíveis apenas para o dono.
 - [ ] Testar PC e celular com a mesma conta e depois com outra conta pública. Conferir se cada galeria mostra apenas as próprias cartas.
 - [ ] Repetir o teste de edição em fichários e decks, incluindo uma gravação enquanto outra aba está aberta.
 - [ ] Conferir se os modelos recuperados são as versões finais e se as cartas atravessam a tampa durante o fechamento.
@@ -38,6 +41,17 @@ O [inventário](assets/README.md) registra os arquivos 3D disponíveis para refe
 **Limites conhecidos da atualização automática** — o último teste registrado deixou de fora as folhas extras da Pokédex, as sugestões de trocas, o Explorar e o nome do fichário aberto. As propostas de troca já são atualizadas. Confirmar o escopo antes de ampliar a funcionalidade.
 
 ## Passagens
+
+### 18/12/2026 — documentação e materiais para o Claude
+
+Atualizamos as instruções, o estado do projeto e os guias. O pacote inclui os dois GLB e o PNG originais. A conferência estrutural identificou as animações dos modelos. A validação visual da tampa continua pendente.
+
+O código local passou nos 15 testes Node e no build de produção com `--configLoader runner`. O Vite apontou o pacote principal de 893,84 kB acima do limite de aviso de 500 kB. Nesta entrega não houve mudança de código, gravação no banco, publicação ou merge na main.
+
+### Após a publicação de 16/12 — montagem de decks
+
+Uma lista parcialmente removida foi recuperada a partir de uma captura enviada pelo usuário. A operação restaurou a composição do deck sem alterar o estoque. A aplicação ainda não guarda versões anteriores da lista. Antes de editar uma lista real, confira a versão atual e guarde uma cópia das quantidades e edições. Sugestões de estratégia não autorizam alterações nos registros.
+
 
 ### 16/12/2026 — cópias soltas e origens do deck
 

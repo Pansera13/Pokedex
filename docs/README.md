@@ -2,6 +2,13 @@
 
 Comece pelas [instruções de trabalho](../AGENTS.md) e pelo [estado atual](../task.md). A raiz do repositório é a pasta que contém `package.json`.
 
+## Como usar a entrega de 18/12/2026
+
+1. Leia [AGENTS.md](../AGENTS.md) e depois [task.md](../task.md) inteiro. “Agora” indica o ponto de retomada e “Passagens” conserva o histórico.
+2. Para localizar uma tela ou campo, consulte os mapas abaixo. Para trabalhar nas deckboxes, confira o [inventário com os arquivos originais](../assets/README.md).
+3. Para executar a aplicação, use o repositório completo. O pacote de continuidade inclui as instruções, os guias, os scripts SQL e as referências visuais. O código-fonte, as credenciais e os dados das contas ficam fora do pacote.
+4. Antes de testar alterações no banco, identifique o ambiente e confira o esquema. Os scripts em `sql/` são referências individuais. As migrações `physical_cards` e `deck_card_sources` já foram aplicadas em produção.
+
 ## Rodar localmente
 
 1. Em uma instalação nova, execute `npm ci`.
@@ -31,7 +38,7 @@ Confira as requisições na aba Rede do navegador. Registre em [Passagens](../ta
 
 ## Validação das entregas de dezembro
 
-Execute `node --test tests/*.test.js` com Node 24 e `npm run build`. Se o carregador do Vite falhar ao iniciar no Windows, use `npm run build -- --configLoader runner`. Consulte [o resumo da entrega](../LEIA-ME-CLAUDE.md) para distinguir os testes já executados dos cenários abaixo.
+Execute `node --test tests/*.test.js` com Node 24 e `npm run build`. Se o carregador do Vite falhar ao iniciar no Windows, use `npm run build -- --configLoader runner`. Consulte [o registro das validações](../task.md#passagens) para distinguir os testes já executados dos cenários abaixo.
 
 1. Em uma conta de teste, peça quatro cópias da mesma edição no deck. Coloque duas no Excesso, uma em outro fichário e uma na Pokédex. O deck deve contar duas.
 2. Em “Ajustar cópias”, informe uma solta. Deve faltar uma. Marque o outro fichário para completar quatro. Desmarque e confira se volta a faltar uma. Confira também um deck sem nenhum fichário, usando apenas cópias soltas.

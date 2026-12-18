@@ -2,6 +2,8 @@
 
 **Antes de começar: leia task.md inteiro**
 
+O pacote de continuidade contém apenas `AGENTS.md`, `task.md`, `docs/` e `assets/`. Execute os comandos de desenvolvimento no repositório completo, na pasta com `package.json`. Preserve os modelos e as imagens originais.
+
 Confira a branch e as alterações locais com `git status -sb`. Ao terminar, atualize “Agora” e “Passagens” em [task.md](task.md) com o que mudou, validações e próximo passo. Consulte o [guia do projeto](docs/README.md) e o [inventário de modelos e imagens](assets/README.md).
 
 Gerenciador de coleção de cartas Pokémon TCG: Pokédex dos 1025 Pokémon com a carta de cada um,
@@ -53,9 +55,9 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
 - `.env` tem as chaves do Supabase e não vai para o git
 - Mudanças em RLS e Storage afetam dados de todos os usuários: revisar antes de aplicar
 
-## Continuidade em 16/12/2026
+## Continuidade em 18/12/2026
 
-Leia [a entrega ao Claude](LEIA-ME-CLAUDE.md). Abra uma branch por mudança antes de editar. Teste a funcionalidade e o build antes de começar outra branch. A produção usa `fb55c87`, à frente da referência local de `origin/main`. Confira a base antes de publicar.
+Consulte o [guia de continuidade](docs/README.md) e confira a seção “Agora” de task.md. Abra uma branch por mudança antes de editar. Teste a funcionalidade e o build antes de começar outra branch. A última publicação verificada foi `fb55c87` em 16/12. A entrega documental está em `docs/entrega-claude-2026-12-18`. Confira a base antes de publicar.
 
 - Decks usam `deckCollection.js`. Só o Excesso começa marcado. Outros fichários são opcionais. Cópias soltas e escolhas pertencem ao usuário em cada deck. Exclua Pokédex e folhas extras desse cálculo.
 - Home, perfil e coleções têm contagens próprias. Mantenha os filtros de PC e celular compatíveis e preserve tipos e gerações no JSON local.

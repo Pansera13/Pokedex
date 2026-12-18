@@ -10,8 +10,10 @@ Arquivos de referência recuperados de Downloads em 14/12/2026. Os originais for
 
 O histórico menciona uma versão proporcional do Dragapult. Não foi possível confirmar se o GLB recuperado corresponde a essa versão. Compare a geometria com a imagem e confira a trajetória da tampa antes de integrar o modelo.
 
-Os ícones e o logotipo usados pelo aplicativo continuam em [public](../public/). O Vite não publica automaticamente esta pasta de referências.
+## Conferência de 18/12/2026
 
-## Entrega de 16/12/2026
+O ZIP de continuidade inclui os três arquivos acima. Os dois modelos usam glTF 2.0. A leitura dos arquivos confirmou 23 malhas no Dragapult e 7 no Rayquaza, além das animações indicadas na tabela. O PNG mede 1172 × 1342 pixels.
 
-Os modelos e a imagem são referências locais. O pacote para o Claude inclui este inventário. Os binários ficaram fora do ZIP e da publicação. A animação 3D não foi testada nesta entrega.
+Para a revisão visual, abra uma cópia de cada GLB em um visualizador compatível. Confira a escala das cartas, o eixo da tampa e a abertura. No Dragapult, reproduza também `Close` com a caixa cheia e compare com a imagem. Registre em [task.md](../task.md) se as cartas atravessam a tampa. Essa revisão ainda está pendente.
+
+Os ícones e o logotipo ficam em `public/` no repositório completo. O Vite não publica automaticamente os materiais desta pasta.
