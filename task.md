@@ -2,6 +2,14 @@
 
 ## Agora
 
+**18/12/2026 · Duplicar com outro formato** — Branch `feat/duplicar-formato`, criada a partir de `feat/escanear-lote` (`ec84169`, já no GitHub). Sem commit e sem SQL. Botão no fichário e janela `DuplicateFormatDialog`, com estas regras:
+- cada espaço fica na mesma posição;
+- carta sem posição vai para o próximo espaço livre;
+- mescla que não cabe é desfeita e a carta é apagada da cópia, com aviso;
+- fotos copiadas no Storage.
+
+Os achados da revisão de React foram corrigidos, e os 62 testes e o build passam. **Ainda não foi testado logado no navegador.** Se a aba fechar no meio da cópia, sobra um fichário privado vazio.
+
 **18/12/2026 · Escanear em lote** — Branch `feat/escanear-lote`, sem SQL. O "Modo lote" do scanner (`CameraScanner` + `ScanQueue`) tem fila com corrigir, remover e quantidade. O destino é Pokédex, Excesso ou um fichário, e "Salvar todas" grava tudo de uma vez:
 - regras em `lib/batchPlacement.js`, com testes;
 - gravação em `lib/batchSave.js`.

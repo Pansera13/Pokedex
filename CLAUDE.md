@@ -33,7 +33,11 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
 
 ## Regras de negócio que não aparecem óbvias no código
 - Fichários com nome iniciado em `__` são internos (ex.: `__pokedex_extra__`, as folhas extras da Pokédex)
-- Colunas × linhas de um fichário são definidas na criação e não mudam; toda folha nova segue esse formato
+- Colunas × linhas de um fichário são definidas na criação e não mudam; toda folha nova segue esse formato.
+  - "Duplicar com outro formato" (dono, fichário comum) cria uma cópia privada (`lib/binderDuplicate.js`, regras em `lib/binderReformat.js`).
+  - Cada espaço fica na mesma folha, linha e coluna. Carta sem posição vai para o próximo espaço livre.
+  - Mescla que não cabe é desfeita e a carta dela é apagada da cópia, com aviso antes de confirmar.
+  - Fotos enviadas são copiadas para a pasta do fichário novo.
 - Visual de fichário (capa, 2 folhas, espiral, bolsos) vem de src/components/Binder.jsx; PC mostra 2 páginas, celular 1
 - Há uma carta `is_featured` por Pokémon. A galeria pode mostrar outra cópia que satisfaça os filtros.
 - Fichário público abre sem login em /ficharios/:id

@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
 import LikeButton from '../components/LikeButton'
 import ExportMenu from '../components/ExportMenu'
+import DuplicateFormatDialog from '../components/DuplicateFormatDialog'
 import { CommentsButton } from '../components/Comments'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
@@ -658,6 +659,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   })
 
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
   const [deletingFichario, setDeletingFichario] = useState(false)
   const [deleteFicharioError, setDeleteFicharioError] = useState('')
 
@@ -799,7 +801,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     key: id,
     enabled: fichario?.id === id && !loading && !notFound && !loadError,
     // Parado enquanto um espaço está aberto ou o fichário está sendo editado (não desfaz nada que não foi salvo)
-    paused: !!openSlot || mergeMode || unmergeMode || editingName || addingFolha || deletingFolha || confirmDelete,
+    paused: !!openSlot || mergeMode || unmergeMode || editingName || addingFolha || deletingFolha || confirmDelete || duplicating,
   })
 
   // Lote salvo pelo scanner do espaço aberto: fecha o espaço (a folha dele está velha) e relê as folhas
@@ -1147,6 +1149,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div className="shrink-0 superficie-vidro border border-white/70 rounded-xl px-4 py-2.5 flex items-center gap-4 flex-wrap dark:border-white/10 backdrop-blur-md">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato de cada folha:</span>
           <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} = {cols * rows} espaços · definido na criação</span>
+          {isOwner && !isInternal && !mergeMode && !unmergeMode && <button onClick={() => setDuplicating(true)} className="text-xs px-3 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">Duplicar com outro formato</button>}
           {!filters.active && valueBadge}
           {!mergeMode && !unmergeMode && filters.controls}
           {mergeControls}
@@ -1171,6 +1174,9 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-sm px-4 py-2 rounded-xl bg-red-600 text-white text-sm shadow-lg dark:bg-red-500">{deleteMsg}</div>
       )}
       <ConfirmDialog {...visibility.dialogProps} />
+      {duplicating && (
+        <DuplicateFormatDialog fichario={fichario} userId={session.user.id} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         danger
@@ -1245,6 +1251,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div className="border-t border-gray-100 bg-white/30 px-4 py-2 flex items-center gap-3 flex-wrap dark:border-white/10 dark:bg-white/5">
           <span className="text-xs font-semibold text-gray-600 shrink-0 dark:text-gray-300">Formato:</span>
           <span className="text-xs text-gray-500 dark:text-gray-400">{cols} × {rows} (fixo)</span>
+          {isOwner && !isInternal && !mergeMode && !unmergeMode && <button onClick={() => setDuplicating(true)} className="text-xs px-2 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 transition-colors dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300">Duplicar com outro formato</button>}
           {!filters.active && valueBadge}
           {!mergeMode && !unmergeMode && filters.controls}
           {mergeControls}
@@ -1269,6 +1276,9 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-sm px-4 py-2 rounded-xl bg-red-600 text-white text-sm shadow-lg dark:bg-red-500">{deleteMsg}</div>
       )}
       <ConfirmDialog {...visibility.dialogProps} />
+      {duplicating && (
+        <DuplicateFormatDialog fichario={fichario} userId={session.user.id} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         danger
