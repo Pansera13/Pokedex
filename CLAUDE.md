@@ -62,6 +62,9 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
   - Energia básica é sempre legal. Carta sem dado fica "não verificada".
   - Impressão ilegal vale por uma reimpressão legal com o mesmo nome; Pokémon precisa também do mesmo HP, habilidades e ataques.
   - Os selos aparecem no deck (com escolha do formato que destaca as cartas) e na revisão do Importar deck.
+  - "🎲 Comprar mão" (`OpeningHandDialog`, regras em `lib/openingHand.js`) sorteia 7 cartas respeitando as quantidades, com mulligan automático.
+  - A chance de ter ao menos 1 Básico é exata (hipergeométrica).
+  - O estágio de cada Pokémon vem da TCGdex (`stage`). Sem resposta, a carta fica "não verificada" e aparece o botão "Tentar de novo".
 - Valor das cartas (lib/prices.js): manual em R$ tem prioridade, senão preço de mercado da TCGdex em R$ (cache `card_prices` 24 h, gravado só pela Edge Function `card-prices` em `supabase/functions/`; o navegador só lê; carta sem `tcgdex_id` usa o id lido da URL da imagem, `tcgdexRefOf`); aparece na Pokédex, fichários, decks e no perfil (total + top 10). Foto enviada passa por OCR (lib/cardOcr.js) e preenche coleção/raridade/idioma/`tcgdex_id`
 - Lista de desejos (/desejos, /desejos/:userId pública): tabelas `wishlist` (única por user_id + tcgdex_id; `obtained_at` = conseguida) e `wishlist_settings` (id = user_id, is_public); "⭐ Quero essa" fica na carta expandida da busca (`lib/wishlist.js`)
 - Perfil público (/u/:userId, sem login): tabela `profile_settings` (id = user_id, is_public, padrão privado; dono só altera is_public). Público libera para visitantes `profiles`, `cards` e a foto em `avatars`; fichários/decks continuam com a própria visibilidade. Botão em Meu Perfil (`lib/profile.js`)

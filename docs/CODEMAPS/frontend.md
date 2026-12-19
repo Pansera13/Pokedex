@@ -40,6 +40,7 @@ src/pages/GalleryPage.jsx (~410) Pokédex PC, filtros na URL, folhas extras
 src/pages/MobileGalleryPage.jsx (~420) Pokédex celular, folhas extras, botão de câmera
 src/components/Binder.jsx visual de fichário: Binder, BinderPage, EmptyPocket, binderChromeW/H
 src/components/CameraScanner.jsx (~470) câmera + tesseract.js → TCGdex (helpers de OCR vêm de lib/cardOcr.js). Prop `batchDestination` liga o "Modo lote"; `onBatchSaved` roda ao fechar se algo foi salvo
+src/components/OpeningHandDialog.jsx "Comprar mão" do deck: 7 cartas, mulligan automático, chance de Básico (lib/openingHand.js; estágio pela TCGdex)
 src/components/PokemonEvolution.jsx altura, peso e cadeia de evolução na página do Pokémon (lib/pokeapi.js, PokéAPI)
 src/components/PhysicalCard.jsx Psa10Reference: referência PSA 10 da CardZ (lib/cardz.js) quando a graduação é PSA
 src/components/DeckFormatBadges.jsx selos Standard/Expanded do deck (lib/deckLegality.js + loadDeckLegality em lib/decks.js; TCGdex getCardLegality/findLegalReprint)

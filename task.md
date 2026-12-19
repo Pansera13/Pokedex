@@ -2,6 +2,11 @@
 
 ## Agora
 
+**19/12/2026 · Simulador de mão inicial (PKX-18)** — Branch `feat/simulador-mao`, criada a partir de `feat/apis-externas` (`d1cd1a2`, já no GitHub). Sem commit e sem SQL.
+- **O que faz:** o botão "🎲 Comprar mão" no deck mostra 7 cartas com os Básicos destacados, mulligan automático com contagem, a chance exata de ter ao menos 1 Básico e "Comprar de novo".
+- **Revisão de React:** os achados foram corrigidos (foco preso na janela, erro com "tentar de novo", limite de mulligan, aviso falado a cada mão, retrato do deck ao abrir). Os 104 testes e o build passam. A TCGdex foi testada no navegador.
+- **Ainda não foi testado logado.**
+
 **19/12/2026 · APIs externas** — Branch `feat/apis-externas`, criada a partir de `feat/deck-formato` (`e38eb17`, já no GitHub). Sem commit, sem SQL e sem chaves. Avaliei as 15 APIs de Pokémon do public-apis.
 - **Integradas:**
   - **PokéAPI:** evoluções, altura e peso na página do Pokémon.

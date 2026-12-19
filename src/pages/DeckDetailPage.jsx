@@ -13,6 +13,8 @@ import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
 import { pickCover, deckStats, addCardToDeck, setCardQuantity, setCover, renameDeck, deleteDeck, DECK_SIZE, MAX_COPIES, loadDeckLegality, deckFormats, FORMAT_LABELS } from '../lib/decks'
 import DeckFormatBadges from '../components/DeckFormatBadges'
+import OpeningHandDialog from '../components/OpeningHandDialog'
+import { HAND_SIZE } from '../lib/openingHand'
 import { cardThumb } from '../lib/images'
 import { getCardPrices, getRates, totalValue, formatBRL, tcgdexRefOf } from '../lib/prices'
 import CardSearch from '../components/CardSearch'
@@ -86,6 +88,7 @@ function DeckDetail({ id, session, authLoading }) {
   const [legality, setLegality] = useState(null) // Map tcgdex_id → info | null
   const [legalityError, setLegalityError] = useState('')
   const [format, setFormat] = useState('standard') // formato que destaca as cartas
+  const [handCards, setHandCards] = useState(null) // simulador de mão inicial: retrato do deck ao abrir
   // Carta sem tcgdex_id usa o id lido da URL da imagem da TCGdex (como nos preços)
   const legalCards = cards.map(c => (c.tcgdex_id ? c : { ...c, tcgdex_id: tcgdexRefOf(c) }))
   const legalityKey = [...new Set(legalCards.map(c => c.tcgdex_id ?? `local:${c.id}`))].sort().join('|')
@@ -326,6 +329,14 @@ function DeckDetail({ id, session, authLoading }) {
           {total > DECK_SIZE && <span className="text-sm text-amber-600 dark:text-amber-400">Passou de {DECK_SIZE} cartas.</span>}
           {overLimit.length > 0 && <span className="text-sm text-amber-600 dark:text-amber-400">Mais de {MAX_COPIES} cópias: {overLimit.join(', ')}.</span>}
           {cards.length > 0 && <DeckFormatBadges formats={formats} selected={format} onSelect={setFormat} error={legalityError} />}
+          {cards.length > 0 && (
+            <button type="button" onClick={() => setHandCards(cards)} disabled={total < HAND_SIZE}
+              title={total < HAND_SIZE ? `O deck precisa de pelo menos ${HAND_SIZE} cartas` : 'Sortear 7 cartas do deck'}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-violet-300 text-violet-800 bg-white/60 hover:bg-violet-50 disabled:opacity-50 dark:bg-violet-500/10 dark:text-violet-200 dark:border-violet-400/40">
+              🎲 Comprar mão
+            </button>
+          )}
+          {handCards && <OpeningHandDialog cards={handCards} onClose={() => setHandCards(null)} />}
           {value && (
             <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
               Valor: {formatBRL(value.total)}{value.semPreco > 0 && <span className="font-normal text-gray-500 dark:text-gray-400"> ({value.semPreco} sem preço)</span>}
