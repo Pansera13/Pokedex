@@ -1,7 +1,8 @@
 import { copyPublicLink } from '../lib/publicLink'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
+import { reservedLabel } from '../lib/binderTemplates'
 import CameraScanner from '../components/CameraScanner'
 import CardZoomViewer from '../components/CardZoomViewer'
 import { recognizeCard } from '../lib/cardOcr'
@@ -46,6 +47,14 @@ function makeSlots(cols, rows) {
 
 // Caminho do arquivo no bucket slot-images (sem o "?v=" usado para furar o cache do navegador)
 const slotImagePath = url => url?.match(/\/slot-images\/([^?]+)/)?.[1] ?? null
+
+// Espaço reservado por um modelo: carta oficial do set ou carta genérica do Pokémon
+const reservedImage = r => r?.image_url || (r?.pokemon_id ? PLACEHOLDER_URL(r.pokemon_id) : null)
+// Carta do set reservada → formato que getCardDetails espera (imagem base e idioma vêm da URL da TCGdex)
+function reservedCard(r) {
+  const image = r.image_url?.replace(/\/high\.webp$/, '') ?? null
+  return { id: r.tcgdex_id, name: r.name, localId: r.number, total: r.total, image, lang: image?.match(/tcgdex\.net\/([a-z-]+)\//)?.[1] ?? 'en' }
+}
 
 function toRC(idx, cols) { return [Math.floor(idx / cols), idx % cols] }
 
@@ -263,6 +272,22 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
         </div>
 
         <form onSubmit={handleSave} className="px-6 py-4 flex flex-col gap-4">
+          {slot.reserved && (
+            <div className="flex items-center gap-3 rounded-xl border border-dashed border-violet-300 bg-violet-50/60 px-3 py-2 text-sm text-violet-800 dark:border-violet-400/40 dark:bg-violet-500/10 dark:text-violet-200">
+              {reservedImage(slot.reserved) && <img src={reservedImage(slot.reserved)} alt="" className="w-8 aspect-[63/88] object-contain opacity-60 grayscale shrink-0" />}
+              <span className="flex-1 min-w-0">Espaço reservado para <strong>{reservedLabel(slot.reserved)}</strong></span>
+              {isOwner && slot.reserved.tcgdex_id && !imageUrl && (
+                <button type="button" onClick={() => applyCard(reservedCard(slot.reserved))} disabled={!!applyingCard} className="shrink-0 text-xs font-semibold text-violet-700 underline disabled:opacity-50 dark:text-violet-300">
+                  {applyingCard ? '…' : 'Usar esta carta'}
+                </button>
+              )}
+              {isOwner && slot.reserved.pokemon_id && !imageUrl && (
+                <button type="button" onClick={() => { setTcgText(slot.reserved.name); setShowTcg(true) }} className="shrink-0 text-xs font-semibold text-violet-700 underline dark:text-violet-300">
+                  Buscar cartas
+                </button>
+              )}
+            </div>
+          )}
           {/* TCGdex search + camera */}
           {isOwner && (
             <div>
@@ -848,7 +873,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     const slots = folha.slots
     const slot = slots[idx]
     if (!slot) return null
-    const cleared = { ...makeSlot(), colspan: slot.colspan ?? 1, rowspan: slot.rowspan ?? 1 }
+    // A reserva do modelo continua: a carta genérica volta a aparecer
+    const cleared = { ...makeSlot(), colspan: slot.colspan ?? 1, rowspan: slot.rowspan ?? 1, ...(slot.reserved ? { reserved: slot.reserved } : {}) }
     const newSlots = slots.map((s, i) => i === idx ? cleared : s)
     const err = await updateSlots(folha, newSlots)
     // A imagem só sai do Storage depois que o espaço foi limpo no banco
@@ -881,6 +907,11 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     const result = validateRect(selected, cols)
     if (!result.valid) return
     const { minR, minC, maxR, maxC } = result
+    // Mesclar apagaria a reserva do modelo (e a numeração ficaria com buracos)
+    if (selected.some(i => slots[i]?.reserved)) {
+      flash('Não dá para mesclar espaços reservados pelo modelo.')
+      return
+    }
     const colspan = maxC - minC + 1
     const rowspan = maxR - minR + 1
     const newSlots = slots.map((s, i) => {
@@ -898,7 +929,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   }
 
   function isFolhaEmpty(s) {
-    return s.every(slot => slot === null || (!slot.occupied && !slot.image_url && !slot.collection && !slot.language && !slot.rarity && !slot.notes))
+    // Folha só com reservas do modelo não é vazia: excluí-la apagaria as reservas sem aviso
+    return s.every(slot => slot === null || (!slot.occupied && !slot.image_url && !slot.collection && !slot.language && !slot.rarity && !slot.notes && !slot.reserved))
   }
 
   async function handleDeleteFolha(fi) {
@@ -1041,11 +1073,22 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
                 ].filter(Boolean).join(' ')}
               >
                 {hasImage ? (
-                  <img src={slot.image_url} alt={slot.name ?? ''} className="absolute inset-0 w-full h-full object-contain" />
+                  // Pokédex: Pokémon que falta aparece como a reserva de modelo (carta genérica apagada)
+                  <img src={slot.image_url} alt={slot.name ?? ''} className={`absolute inset-0 w-full h-full object-contain ${isPokedex && !isOccupied ? 'opacity-35 grayscale' : ''}`} />
+                ) : slot.reserved ? (
+                  // Reservado: apagado enquanto vazio; marcado (sem foto) mostra a carta genérica mais forte
+                  <>
+                    {reservedImage(slot.reserved) && <img src={reservedImage(slot.reserved)} alt="" loading="lazy" className={`absolute inset-0 w-full h-full object-contain ${isOccupied ? 'opacity-80' : 'opacity-35 grayscale'}`} />}
+                    <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] leading-tight px-1 py-0.5 truncate">{reservedLabel(slot.reserved)}</span>
+                    <span className="sr-only">{isOccupied ? 'Carta sem foto' : 'Espaço reservado vazio'}</span>
+                  </>
                 ) : (
                   <span className={`absolute inset-[10%] rounded-md border pointer-events-none ${isOccupied ? 'border-violet-300/50' : 'border-black/5 dark:border-white/5'}`} />
                 )}
                 <GradeBadge card={slot} />
+                {isPokedex && hasImage && !isOccupied && slot.name && (
+                  <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] leading-tight px-1 py-0.5 truncate">{slot.name}</span>
+                )}
                 {isPokedex && hasImage && isOccupied && (
                   <span className="absolute top-1 right-1 rounded-full bg-green-600 px-1 text-xs text-white">✓</span>
                 )}

@@ -23,15 +23,21 @@ export default function PokemonCard({ pokemon, card, displayWidth, priority = fa
       )}
       {/* Sem loading="lazy": as cartas da página já estão na tela, e o lazy só atrasava o pedido.
           key por Pokémon evita mostrar por um instante a imagem da carta anterior ao virar a página. */}
+      {/* Pokémon que ainda falta: carta genérica apagada, como os espaços reservados dos fichários de modelo */}
       <img
         key={pokemon.id}
         src={src}
         alt={pokemon.name}
-        className="w-full h-full object-contain object-center"
+        className={`w-full h-full object-contain object-center ${card ? '' : 'opacity-35 grayscale'}`}
         decoding="async"
         fetchPriority={priority ? 'high' : 'auto'}
         onError={e => { e.target.src = PLACEHOLDER_URL(pokemon.id) }}
       />
+      {!card && (
+        <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] leading-tight px-1 py-0.5 truncate">
+          {pokemon.name} · {String(pokemon.id).padStart(3, '0')}
+        </span>
+      )}
     </div>
   )
 }

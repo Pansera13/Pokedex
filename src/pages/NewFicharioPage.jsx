@@ -1,7 +1,34 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
+import BinderTemplatePicker from '../components/BinderTemplatePicker'
+import { deleteFichario } from '../lib/ficharios'
+import { getSetCards } from '../lib/tcgdex'
+import { REGION_ALL, regionReservations, setReservations, templatePages } from '../lib/binderTemplates'
+
+const MAX_NAME = 100
+
+function suggestedName(template) {
+  if (template.kind === 'region') return template.region === REGION_ALL ? 'Pokédex Nacional' : `Pokédex de ${template.region}`
+  if (template.kind === 'set') return template.set?.name ?? ''
+  return ''
+}
+
+// Quantos espaços o modelo reserva (set: total informado na lista; o certo vem ao criar)
+function reservedCount(template) {
+  if (template.kind === 'region') return regionReservations(template.region).length
+  if (template.kind === 'set') return template.set?.total ?? 0
+  return 0
+}
+
+async function reservationsFor(template) {
+  if (template.kind === 'region') return regionReservations(template.region)
+  if (template.kind !== 'set') return []
+  const set = await getSetCards(template.set.id)
+  if (!set?.cards?.length) throw new Error('O set não foi encontrado na TCGdex.')
+  return setReservations(set)
+}
 
 export default function NewFicharioPage() {
   const navigate = useNavigate()
@@ -10,25 +37,56 @@ export default function NewFicharioPage() {
   const { session } = useAuth()
 
   const [name, setName] = useState('')
+  const [nameTouched, setNameTouched] = useState(false)
+  const [template, setTemplate] = useState({ kind: 'blank' })
   const [isPublic, setIsPublic] = useState(false)
   const [cols, setCols] = useState(3)
   const [rows, setRows] = useState(3)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const submitting = useRef(false) // trava o 2º clique antes de o botão desabilitar
 
   const clampCols = v => Math.max(1, Math.min(10, v))
   const clampRows = v => Math.max(1, Math.min(20, v))
 
+  const finalName = nameTouched ? name : suggestedName(template) || name
+  const reserved = reservedCount(template)
+  const sheets = reserved ? Math.ceil(reserved / (cols * rows)) : 0
+  const missingSet = template.kind === 'set' && !template.set
+
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!name.trim()) { setError('O nome é obrigatório.'); return }
+    const trimmed = finalName.trim().slice(0, MAX_NAME)
+    if (!trimmed) { setError('O nome é obrigatório.'); return }
+    if (trimmed.startsWith('__')) { setError('O nome não pode começar com "__".'); return }
+    if (missingSet) { setError('Escolha o set.'); return }
+    if (submitting.current) return
+    submitting.current = true
     setSaving(true)
+    setError('')
+    const fail = msg => { setError(msg); setSaving(false); submitting.current = false }
+    let pages = []
+    try {
+      pages = templatePages(await reservationsFor(template), cols, rows)
+    } catch (err) {
+      fail(`Não foi possível montar o modelo. ${err?.message ?? ''}`.trim())
+      return
+    }
     const { data, error: err } = await supabase
       .from('ficharios')
-      .insert({ user_id: session.user.id, name: name.trim(), is_public: isPublic, cols, rows })
+      .insert({ user_id: session.user.id, name: trimmed, is_public: isPublic, cols, rows })
       .select('id')
       .single()
-    if (err) { setError('Erro ao criar fichário. Tente novamente.'); setSaving(false); return }
+    if (err) { fail('Erro ao criar fichário. Tente novamente.'); return }
+    if (pages.length) {
+      const { error: pagesErr } = await supabase.from('folhas').insert(pages.map((slots, position) => ({ fichario_id: data.id, position, slots })))
+      if (pagesErr) {
+        // Sem as folhas o modelo não serve: desfaz o fichário vazio
+        const cleanupErr = await deleteFichario(data.id)
+        fail(`Não foi possível criar as folhas. ${pagesErr.message}${cleanupErr ? ` O fichário vazio ficou criado: ${cleanupErr}` : ''}`)
+        return
+      }
+    }
     navigate(`/ficharios/${data.id}?mode=${mode}`, { replace: true })
   }
 
@@ -48,16 +106,20 @@ export default function NewFicharioPage() {
 
           {/* Name */}
           <div className="flex flex-col gap-1">
-            <label className="text-sm font-semibold text-gray-700 dark:text-gray-300">Nome</label>
+            <label htmlFor="binder-name" className="text-sm font-semibold text-gray-700 dark:text-gray-300">Nome</label>
             <input
+              id="binder-name"
               type="text"
-              value={name}
-              onChange={e => { setName(e.target.value); setError('') }}
+              value={finalName}
+              maxLength={MAX_NAME}
+              onChange={e => { setName(e.target.value); setNameTouched(true); setError('') }}
               placeholder="Ex: Cartas raras, Moedas…"
               className="border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-300 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
             />
-            {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
+            {error && <p role="alert" className="text-xs text-red-500 dark:text-red-400">{error}</p>}
           </div>
+
+          <BinderTemplatePicker value={template} onChange={t => { setTemplate(t); setError('') }} disabled={saving} />
 
           {/* Grid format */}
           <div className="flex flex-col gap-2">
@@ -90,6 +152,11 @@ export default function NewFicharioPage() {
             <p className="text-xs text-amber-600 dark:text-amber-400">
               O formato fica fixo depois de criar: toda folha nova seguirá esse padrão.
             </p>
+            {reserved > 0 && (
+              <p aria-live="polite" className="text-xs text-violet-700 dark:text-violet-300">
+                {template.kind === 'set' ? 'Cerca de ' : ''}{reserved} espaços reservados → {sheets} {sheets === 1 ? 'folha' : 'folhas'} de {cols}×{rows}, com a carta genérica até você colocar a sua.
+              </p>
+            )}
 
             {/* Preview: duas folhas abertas, como um fichário real.
                 Altura fixa e casas calculadas para caber (unidades cqw/cqh do container),
@@ -144,7 +211,7 @@ export default function NewFicharioPage() {
             type="submit" disabled={saving}
             className="w-full py-4 bg-violet-600 text-white font-bold rounded-2xl hover:bg-violet-700 active:scale-95 transition-all shadow disabled:opacity-50 dark:bg-violet-500 dark:hover:bg-violet-600"
           >
-            {saving ? 'Criando…' : 'Criar Fichário'}
+            {saving ? (template.kind === 'blank' ? 'Criando…' : 'Montando as folhas…') : 'Criar Fichário'}
           </button>
         </form>
       </div>

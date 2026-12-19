@@ -38,6 +38,13 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
   - Cada espaço fica na mesma folha, linha e coluna. Carta sem posição vai para o próximo espaço livre.
   - Mescla que não cabe é desfeita e a carta dela é apagada da cópia, com aviso antes de confirmar.
   - Fotos enviadas são copiadas para a pasta do fichário novo.
+- Fichário a partir de modelo (Novo Fichário: Em branco, Pokédex por região, Set inteiro; `lib/binderTemplates.js`).
+  - As folhas nascem com espaços reservados: `slot.reserved` = `{ pokemon_id, name, number }` ou `{ tcgdex_id, name, number, total, image_url }`.
+  - O espaço reservado fica com `image_url` null, então não conta como carta.
+  - A tela mostra a carta genérica (Pokédex) ou a carta oficial do set, apagadas.
+  - Esvaziar o espaço mantém a reserva.
+  - Não dá para mesclar espaços reservados, e uma folha só de reservas não conta como vazia.
+  - O modo lote põe a carta na reserva dela (mesmo `tcgdex_id` ou mesmo Pokémon) antes do 1º espaço livre.
 - Visual de fichário (capa, 2 folhas, espiral, bolsos) vem de src/components/Binder.jsx; PC mostra 2 páginas, celular 1
 - Há uma carta `is_featured` por Pokémon. A galeria pode mostrar outra cópia que satisfaça os filtros.
 - Fichário público abre sem login em /ficharios/:id

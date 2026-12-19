@@ -5,8 +5,9 @@
 // → { pages: [slots], removed: [{ page, row, col, name }], moved }  (page/row/col contados a partir de 1)
 
 const emptySlot = () => ({ occupied: false, colspan: 1, rowspan: 1, image_url: null, collection: null, language: null, rarity: null, notes: null })
-const hasCard = s => !!s && (s.occupied || !!s.image_url)
-const nameOf = s => s.notes || s.collection || 'Carta'
+// Espaço reservado (modelo) também acompanha a posição, como uma carta
+const hasCard = s => !!s && (s.occupied || !!s.image_url || !!s.reserved)
+const nameOf = s => s.notes || s.collection || s.reserved?.name || 'Carta'
 
 export function reformatPages({ pages, oldCols, cols, rows }) {
   const size = cols * rows

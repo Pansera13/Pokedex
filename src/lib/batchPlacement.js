@@ -9,7 +9,7 @@ const clampQuantity = q => Math.max(1, Math.min(MAX_QUANTITY, Math.trunc(Number(
 const slotQuantity = q => (Number.isInteger(q) && q > 0 && q <= MAX_QUANTITY ? q : 1)
 const refOf = x => x?.tcgdex_id || x?.tcgdexId || x?.image_url?.match(TCGDEX_IMAGE)?.slice(1, 3).join('-') || x?.image_url || null
 const identity = (ref, language) => `${ref}|${language ?? ''}`
-const isEmptySlot = s => !!s && !s.occupied && !s.image_url // null = espaço coberto por mescla
+const isEmptySlot = s => !!s && !s.occupied && !s.image_url && !s.reserved // null = coberto por mescla; reserved = guardado para uma carta do modelo
 
 export const emptySlot = () => ({ occupied: false, colspan: 1, rowspan: 1, image_url: null, collection: null, language: null, rarity: null, notes: null })
 
@@ -58,6 +58,17 @@ export function planBinderPlacement({ pages, items, cols, rows, isExcess, now = 
     }
   }
 
+  // Fichário de modelo: a carta vai para a reserva dela (set: mesmo id; Pokédex: mesmo Pokémon), se estiver livre
+  function takeReservedSlot(card) {
+    const matches = s => !!s?.reserved && !s.occupied && !s.image_url &&
+      (s.reserved.tcgdex_id ? s.reserved.tcgdex_id === card.tcgdexId : !!card.pokemonId && s.reserved.pokemon_id === card.pokemonId)
+    for (const page of work) {
+      const slot = page.slots.findIndex(matches)
+      if (slot >= 0) return { page, slot }
+    }
+    return null
+  }
+
   function takeEmptySlot() {
     for (const page of work) {
       const slot = page.slots.findIndex(isEmptySlot)
@@ -100,7 +111,7 @@ export function planBinderPlacement({ pages, items, cols, rows, isExcess, now = 
       continue
     }
     for (let n = 0; n < copies; n++) {
-      const target = takeEmptySlot()
+      const target = takeReservedSlot(card) ?? takeEmptySlot()
       target.page.slots[target.slot] = filledSlot(target.page.slots[target.slot], card, now)
       target.page.changed = true
       place(key, target, false)

@@ -2,6 +2,8 @@
 
 ## Agora
 
+**18/12/2026 · Fichário a partir de modelo** — Branch `feat/fichario-modelo`, criada a partir de `feat/duplicar-formato` (`ae9108c`, já no GitHub). Sem commit e sem SQL, porque `reserved` fica dentro do JSON `folhas.slots`. Novo Fichário oferece três modelos: Em branco, Pokédex por região (ou Todas) e Set inteiro. Os espaços reservados aparecem com a carta genérica ou oficial apagada, e o espaço tem os botões "Usar esta carta" e "Buscar cartas". Os achados da revisão de React foram corrigidos, e os 68 testes e o build passam. **Ainda não foi testado logado no navegador.**
+
 **18/12/2026 · Duplicar com outro formato** — Branch `feat/duplicar-formato`, criada a partir de `feat/escanear-lote` (`ec84169`, já no GitHub). Sem commit e sem SQL. Botão no fichário e janela `DuplicateFormatDialog`, com estas regras:
 - cada espaço fica na mesma posição;
 - carta sem posição vai para o próximo espaço livre;
