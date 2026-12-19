@@ -1,4 +1,36 @@
 import { supabase } from './supabase'
+import { findLegalReprint, getCardLegality } from './tcgdex'
+import { deckFormats, FORMATS, FORMAT_LABELS } from './deckLegality'
+
+export { deckFormats, FORMATS, FORMAT_LABELS }
+
+const LEGALITY_CONCURRENCY = 6
+
+// Busca na TCGdex o `legal` de cada carta do deck (e, se a impressão não for legal, uma reimpressão legal
+// com o mesmo nome). → Map tcgdex_id → { standard, expanded, reprint: { standard, expanded } } | null
+// Carta que a TCGdex não respondeu fica null ("não verificada"); o resultado vai para deckFormats.
+export async function loadDeckLegality(cards) {
+  const ids = [...new Set(cards.filter(c => c.tcgdex_id && !isBasicEnergy(c)).map(c => c.tcgdex_id))]
+  const result = new Map()
+  let next = 0
+  async function worker() {
+    while (next < ids.length) {
+      const id = ids[next++]
+      let info
+      try { info = await getCardLegality(id) } catch { info = null }
+      if (!info) { result.set(id, null); continue }
+      const entry = { standard: info.standard, expanded: info.expanded, reprint: { standard: null, expanded: null } }
+      for (const f of FORMATS) {
+        if (info[f] || !info.name) continue
+        // Falha na busca da reimpressão deixa só este formato "não verificado" (null)
+        try { entry.reprint[f] = await findLegalReprint(info.name, f, info.gameText, info.hp) } catch { entry[f] = null }
+      }
+      result.set(id, entry)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(LEGALITY_CONCURRENCY, ids.length) }, worker))
+  return result
+}
 
 export const DECK_SIZE = 60
 export const MAX_COPIES = 4

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { parsePtcglList, PTCGL_MAX_COPIES, PTCGL_MAX_TEXT } from '../lib/ptcgl'
 import { resolveDeckLines, resolveLine, detailsFor } from '../lib/deckImport'
-import { createDeckWithCards, deckStats, DECK_SIZE } from '../lib/decks'
+import { createDeckWithCards, deckStats, DECK_SIZE, loadDeckLegality, deckFormats, FORMATS, FORMAT_LABELS } from '../lib/decks'
+import DeckFormatBadges from './DeckFormatBadges'
 import { cardThumb } from '../lib/images'
 
 const FILE_MAX_BYTES = 50_000 // uma lista do PTCGL tem ~2 kB
@@ -204,6 +205,21 @@ export default function DeckImportDialog({ onClose, onCreated }) {
   const toCheck = included.filter(it => it.status === 'byName' || it.status === 'ambiguous').length
   const anyLoading = items.some(it => it.loading)
 
+  // Legalidade (Standard / Expanded) das cartas escolhidas, depois que todas foram encontradas
+  const deckCards = ready.map(it => ({ id: it.key, name: it.choice.name, category: it.choice.category, energy_type: it.choice.energyType, tcgdex_id: it.choice.tcgdexId, quantity: quantityOf(it) }))
+  const legalityKey = anyLoading ? '' : deckCards.map(c => c.tcgdex_id ?? c.id).sort().join('|')
+  const [legality, setLegality] = useState(null)
+  useEffect(() => {
+    setLegality(null)
+    if (!legalityKey) return
+    let cancelled = false
+    loadDeckLegality(deckCards).then(map => { if (!cancelled) setLegality(map) }).catch(() => { if (!cancelled) setLegality(new Map()) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- relê quando o conjunto de cartas muda
+  }, [legalityKey])
+  const formats = legality ? deckFormats(deckCards, legality) : null
+  const illegalNames = f => formats?.[f].illegal.map(id => deckCards.find(c => c.id === id)?.name).filter(Boolean) ?? []
+
   async function create() {
     const deckName = name.trim().slice(0, NAME_MAX)
     if (!deckName) { setError('Dê um nome ao deck.'); return }
@@ -279,6 +295,14 @@ export default function DeckImportDialog({ onClose, onCreated }) {
               {leftOut > 0 && <span className="text-gray-500 dark:text-gray-400">{leftOut} desmarcada(s) (média baixa ou tiradas)</span>}
               {stats.overLimit.length > 0 && <span className="text-amber-700 dark:text-amber-300">Mais de 4 cópias: {stats.overLimit.join(', ')}</span>}
             </div>
+            {deckCards.length > 0 && !anyLoading && (
+              <div className="flex flex-col gap-1 text-xs">
+                <DeckFormatBadges formats={formats} />
+                {FORMATS.map(f => illegalNames(f).length > 0 && (
+                  <span key={f} className="text-red-600 dark:text-red-400">Fora do {FORMAT_LABELS[f]}: {illegalNames(f).join(', ')}</span>
+                ))}
+              </div>
+            )}
             <ul className="flex flex-col">
               {items.map(it => (
                 <ReviewRow key={it.key} item={it} busy={busy} onInclude={include} onQuantityText={setQuantityText} onQuantityDone={finishQuantity}

@@ -2,6 +2,11 @@
 
 ## Agora
 
+**19/12/2026 · Deck legal em Standard/Expanded** — Branch `feat/deck-formato`, criada a partir de `feat/mover-carta` (`aecda6b`, já no GitHub). Sem commit e sem SQL.
+- **O que faz:** selos Standard e Expanded no deck e na importação. As cartas que não valem no formato escolhido ganham destaque vermelho. A reimpressão legal vale (Pokémon só com o mesmo texto de jogo).
+- **Revisão de React:** os achados foram corrigidos (limite de candidatas, comparação de texto, falha por formato, `legal` ausente, id lido da imagem, acessibilidade). Os 86 testes e o build passam. A busca na TCGdex foi testada no navegador.
+- **Ainda não foi testado logado.**
+
 **18/12/2026 · Mover carta** — Branch `feat/mover-carta`, criada a partir de `feat/fichario-modelo` (`55d8661`, já no GitHub). Sem commit e sem SQL.
 - **Como move:** arrastar no PC ou "Mover para…" no espaço, com escolha do espaço livre num mapa. O Excesso soma até 99. Do Excesso ×N sai 1 cópia.
 - **Revisão de React:** os achados foram corrigidos (preço duplicado, foto órfã, trava de "espaço mudou", releitura antes de desfazer e arrastar no Firefox). Os 78 testes e o build passam.

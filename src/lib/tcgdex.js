@@ -328,3 +328,54 @@ export function getCardName(cardId) {
     return valid(await get(`/pt${path}`)) ?? valid(await get(`/en${path}`))
   })
 }
+
+// ── Legalidade em Standard / Expanded (decks) ────────────────────────────────
+
+const CARD_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/
+const MAX_REPRINT_CANDIDATES = 40
+const legalities = new Map()
+const legalReprints = new Map()
+
+// "Texto de jogo" de um Pokémon (HP, habilidades e ataques): reimpressão só vale com o mesmo texto.
+// Ignora acento, aspas curvas, pontuação e espaços (mudam entre impressões sem mudar a regra).
+const clean = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  .replace(/[‘’“”'"]/g, '').replace(/[^\p{L}\p{N}+×x-]+/gu, ' ').trim()
+function gameText(d) {
+  if (d.category !== 'Pokemon') return null
+  const abilities = (d.abilities ?? []).map(a => [clean(a.name), clean(a.effect)])
+  const attacks = (d.attacks ?? []).map(a => [clean(a.name), [...(a.cost ?? [])].sort().join(','), clean(a.damage), clean(a.effect)])
+  return JSON.stringify([d.hp ?? null, abilities, attacks])
+}
+
+// Campo `legal` da impressão: { standard, expanded, name (em inglês), category, gameText } ou null (desconhecida)
+export function getCardLegality(cardId) {
+  if (typeof cardId !== 'string' || !CARD_ID.test(cardId)) return Promise.resolve(null)
+  return cached(legalities, cardId, async () => {
+    const d = await get(`/en/cards/${encodeURIComponent(cardId)}`, 2, true)
+    // Sem o campo `legal`, não dá para dizer: "não verificada" (null), não "ilegal"
+    if (d?.id !== cardId || typeof d.legal !== 'object' || d.legal === null) return null
+    return {
+      standard: d.legal.standard === true, expanded: d.legal.expanded === true,
+      name: typeof d.name === 'string' ? d.name : null, category: d.category ?? null,
+      hp: Number.isInteger(d.hp) ? d.hp : null, gameText: gameText(d),
+    }
+  })
+}
+
+// Outra impressão legal no formato com o mesmo nome (em inglês): id ou null.
+// Pokémon (gameText) precisa também do mesmo HP, habilidades e ataques (regra oficial das reimpressões).
+// hp (Pokémon) já filtra na busca, para conferir menos candidatas.
+export function findLegalReprint(name, format, text = null, hp = null) {
+  if (typeof name !== 'string' || !name.trim() || !['standard', 'expanded'].includes(format)) return Promise.resolve(null)
+  return cached(legalReprints, `${format}|${name}|${hp ?? ''}|${text ?? ''}`, async () => {
+    const hpFilter = text && Number.isInteger(hp) ? `&hp=eq:${hp}` : ''
+    const list = await get(`/en/cards?name=eq:${encodeURIComponent(name)}&legal.${format}=true${hpFilter}`, 2, true)
+    const ids = (Array.isArray(list) ? list : []).map(c => c?.id).filter(id => typeof id === 'string' && CARD_ID.test(id))
+    if (!text) return ids[0] ?? null
+    for (const id of ids.slice(0, MAX_REPRINT_CANDIDATES)) {
+      const info = await getCardLegality(id)
+      if (info?.[format] && info.gameText === text) return id
+    }
+    return null
+  })
+}

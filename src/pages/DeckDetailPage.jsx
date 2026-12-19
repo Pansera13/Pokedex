@@ -11,7 +11,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { useRegisterCardSearchTarget } from '../contexts/CardSearchTarget'
-import { pickCover, deckStats, addCardToDeck, setCardQuantity, setCover, renameDeck, deleteDeck, DECK_SIZE, MAX_COPIES } from '../lib/decks'
+import { pickCover, deckStats, addCardToDeck, setCardQuantity, setCover, renameDeck, deleteDeck, DECK_SIZE, MAX_COPIES, loadDeckLegality, deckFormats, FORMAT_LABELS } from '../lib/decks'
+import DeckFormatBadges from '../components/DeckFormatBadges'
 import { cardThumb } from '../lib/images'
 import { getCardPrices, getRates, totalValue, formatBRL, tcgdexRefOf } from '../lib/prices'
 import CardSearch from '../components/CardSearch'
@@ -80,6 +81,26 @@ function DeckDetail({ id, session, authLoading }) {
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula quando ids/quantidades mudam
   }, [priceKey])
+
+  // Legalidade (Standard / Expanded) pela TCGdex: relê só quando muda o conjunto de cartas, não a quantidade
+  const [legality, setLegality] = useState(null) // Map tcgdex_id → info | null
+  const [legalityError, setLegalityError] = useState('')
+  const [format, setFormat] = useState('standard') // formato que destaca as cartas
+  // Carta sem tcgdex_id usa o id lido da URL da imagem da TCGdex (como nos preços)
+  const legalCards = cards.map(c => (c.tcgdex_id ? c : { ...c, tcgdex_id: tcgdexRefOf(c) }))
+  const legalityKey = [...new Set(legalCards.map(c => c.tcgdex_id ?? `local:${c.id}`))].sort().join('|')
+  useEffect(() => {
+    let cancelled = false
+    // Mantém o resultado anterior na tela até o novo chegar (sem piscar ao adicionar carta)
+    loadDeckLegality(legalCards).then(map => {
+      if (cancelled) return
+      setLegality(map)
+      const values = [...map.values()]
+      setLegalityError(values.length > 0 && values.every(v => v === null) ? 'A TCGdex não respondeu; tente recarregar a página.' : '')
+    })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- relê quando o conjunto de cartas muda
+  }, [legalityKey])
 
   function flash(msg) {
     setNotice(msg)
@@ -232,6 +253,10 @@ function DeckDetail({ id, session, authLoading }) {
 
   const cover = pickCover(cards, deck.cover_card_id)
   const { total, overLimit } = deckStats(cards)
+  const formats = legality ? deckFormats(legalCards, legality) : null
+  const chosen = formats?.[format]
+  const illegalIds = new Set(chosen?.illegal ?? [])
+  const reprintById = new Map((chosen?.viaReprint ?? []).map(r => [r.id, r]))
   // Zoom: anterior/próxima seguem a ordem da tela (Pokémon, Treinador, Energia, Outras); no fim volta ao começo
   const zoomList = SECTIONS.flatMap(s => cards.filter(c => sectionOf(c) === s.key && c.image_url))
   const zoomIndex = zoomList.findIndex(c => c.id === zoomId)
@@ -300,6 +325,7 @@ function DeckDetail({ id, session, authLoading }) {
           <span className={`text-lg font-bold ${total === DECK_SIZE ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-gray-100'}`}>{total}/{DECK_SIZE} cartas</span>
           {total > DECK_SIZE && <span className="text-sm text-amber-600 dark:text-amber-400">Passou de {DECK_SIZE} cartas.</span>}
           {overLimit.length > 0 && <span className="text-sm text-amber-600 dark:text-amber-400">Mais de {MAX_COPIES} cópias: {overLimit.join(', ')}.</span>}
+          {cards.length > 0 && <DeckFormatBadges formats={formats} selected={format} onSelect={setFormat} error={legalityError} />}
           {value && (
             <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
               Valor: {formatBRL(value.total)}{value.semPreco > 0 && <span className="font-normal text-gray-500 dark:text-gray-400"> ({value.semPreco} sem preço)</span>}
@@ -349,10 +375,12 @@ function DeckDetail({ id, session, authLoading }) {
                 {list.map(card => {
                   const isCover = cover?.id === card.id
                   const needed = comparison?.byCard.get(card.id)
+                  const isIllegal = illegalIds.has(card.id)
+                  const reprint = reprintById.get(card.id)
                   return (
                     <li key={card.id} className="flex flex-col gap-1.5">
                       <button type="button" onClick={() => card.image_url && setZoomId(card.id)} aria-label={`Ver ${card.name} de perto`}
-                        className={`relative rounded-lg overflow-hidden bg-white shadow-sm aspect-[63/88] cursor-zoom-in dark:bg-[#161A2E] ${isCover ? 'ring-2 ring-amber-400' : ''}`}>
+                        className={`relative rounded-lg overflow-hidden bg-white shadow-sm aspect-[63/88] cursor-zoom-in dark:bg-[#161A2E] ${isIllegal ? 'ring-2 ring-red-500' : isCover ? 'ring-2 ring-amber-400' : ''}`}>
                         {card.image_url
                           ? <img src={cardThumb(card.image_url, 140)} alt="" className="w-full h-full object-contain" />
                           : <span className="absolute inset-0 flex items-center justify-center p-2 text-xs text-gray-500 text-center">{card.name}</span>}
@@ -360,6 +388,18 @@ function DeckDetail({ id, session, authLoading }) {
                         {isCover && <span className="absolute top-1 left-1 text-sm" aria-hidden="true">⭐</span>}
                       </button>
                       <p className="text-xs font-semibold text-gray-800 truncate dark:text-gray-200" title={card.name}>{card.name}</p>
+                      {isIllegal && (
+                        <span className="self-start rounded-md px-2 py-0.5 text-[11px] font-semibold bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200"
+                          title={`Esta impressão não é legal em ${FORMAT_LABELS[format]} e não há reimpressão legal com o mesmo nome.`}>
+                          Fora do {FORMAT_LABELS[format]}
+                        </span>
+                      )}
+                      {reprint && (
+                        <span className="self-start rounded-md px-2 py-0.5 text-[11px] font-semibold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                          title={`Esta impressão não é legal em ${FORMAT_LABELS[format]}, mas vale pela reimpressão ${reprint.reprintId} (mesmo nome${card.category === 'Pokemon' ? ', HP, habilidades e ataques' : ''}).`}>
+                          Legal pela reimpressão ({reprint.reprintId})
+                        </span>
+                      )}
                       {comparison && (
                         <>
                           <span className={`self-start rounded-md px-2 py-1 text-xs font-semibold ${needed === 0
