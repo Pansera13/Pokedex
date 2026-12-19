@@ -13,6 +13,9 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import LikeButton from '../components/LikeButton'
 import ExportMenu from '../components/ExportMenu'
 import DuplicateFormatDialog from '../components/DuplicateFormatDialog'
+import MoveCardDialog from '../components/MoveCardDialog'
+import MoveDropPanel from '../components/MoveDropPanel'
+import { useMoveDestinations } from '../hooks/useMoveDestinations'
 import { CommentsButton } from '../components/Comments'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
@@ -70,7 +73,7 @@ function validateRect(selected, cols) {
 }
 
 // ── Slot detail modal (mirrors CardForm) ─────────────────────────────────────
-function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false, onClose, onSave, onUnmerge, onClear, onBatchSaved }) {
+function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false, onClose, onSave, onUnmerge, onClear, onBatchSaved, onMove }) {
   const { session } = useAuth()
   const [imageUrl, setImageUrl] = useState(slot.image_url ?? '')
   const [collection, setCollection] = useState(slot.collection ?? '')
@@ -544,6 +547,14 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
                 </button>
               </div>
 
+              {/* Move (no celular é o único jeito; no PC também dá para arrastar) */}
+              {onMove && (slot.occupied || slot.image_url) && (
+                <button type="button" onClick={onMove}
+                  className="w-full py-2.5 border border-violet-200 text-violet-700 rounded-xl hover:bg-violet-50 transition-colors text-sm font-semibold dark:border-violet-400/40 dark:text-violet-300 dark:hover:bg-violet-500/10">
+                  Mover para…
+                </button>
+              )}
+
               {/* Clear slot */}
               {slot.occupied && (
                 <button type="button" onClick={async () => { if (!(await onClear(slotIdx))) onClose() }}
@@ -685,6 +696,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
+  const [dragging, setDragging] = useState(null) // PC: { fi, idx } da carta sendo arrastada
+  const [moving, setMoving] = useState(null) // { fi, idx, key? } → janela "Mover para…"
   const [deletingFichario, setDeletingFichario] = useState(false)
   const [deleteFicharioError, setDeleteFicharioError] = useState('')
 
@@ -826,8 +839,18 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     key: id,
     enabled: fichario?.id === id && !loading && !notFound && !loadError,
     // Parado enquanto um espaço está aberto ou o fichário está sendo editado (não desfaz nada que não foi salvo)
-    paused: !!openSlot || mergeMode || unmergeMode || editingName || addingFolha || deletingFolha || confirmDelete || duplicating,
+    paused: !!openSlot || mergeMode || unmergeMode || editingName || addingFolha || deletingFolha || confirmDelete || duplicating || !!moving || !!dragging,
   })
+
+  // Mover carta: só o dono, fora da Pokédex; destinos carregam ao arrastar ou abrir "Mover para…"
+  const canMove = isOwner && !isPokedex
+  const moveDestinations = useMoveDestinations(session?.user?.id, fichario, canMove && (!!dragging || !!moving))
+
+  function handleMoved({ label, merged, sourceKeepsCard }) {
+    setMoving(null)
+    flash(`Carta movida para ${label}${merged ? ' (somada na quantidade)' : ''}${sourceKeepsCard ? '. Aqui ficou uma cópia a menos.' : '.'}`)
+    refreshFolhas({ isStale: () => false }).catch(() => {}) // se falhar, a releitura automática pega depois
+  }
 
   // Lote salvo pelo scanner do espaço aberto: fecha o espaço (a folha dele está velha) e relê as folhas
   function handleBatchSaved() {
@@ -1053,15 +1076,25 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
             const isSelected = selFolhaIdx === fi && selected.includes(idx)
             const hasImage = !!slot.image_url
             const isOccupied = slot.occupied
+            // PC: carta pode ser arrastada para o painel de destinos (fora dos modos de mesclar)
+            const draggable = isPC && canMove && (hasImage || isOccupied) && !mergeMode && !unmergeMode
+            const origin = filters.active ? slot.source : { fi, idx }
 
+            // O arrastar fica num div em volta: o Firefox não arrasta <button>
             return (
-              <button
+              <div
                 key={idx}
+                style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}` }}
+                className="relative"
+                draggable={draggable || undefined}
+                onDragStart={draggable ? e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'carta'); setDragging(origin) } : undefined}
+                onDragEnd={draggable ? () => setDragging(null) : undefined}
+              >
+              <button
                 aria-label={filters.active ? `Folha ${slot.source.fi + 1}, espaço ${slot.source.idx + 1}` : undefined}
                 onClick={() => filters.active ? handleSlotClick(slot.source.fi, slot.source.idx) : handleSlotClick(fi, idx)}
-                style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}` }}
                 className={[
-                  'rounded-lg border-2 transition-all relative overflow-hidden',
+                  'absolute inset-0 w-full h-full rounded-lg border-2 transition-all overflow-hidden',
                   hasImage ? 'bolso-fichario border-transparent'
                     : isOccupied ? 'bg-violet-400 border-violet-500 shadow-sm dark:bg-violet-500/55'
                     : isMerged ? 'bolso-fichario border-dashed border-gray-300 dark:border-white/20'
@@ -1074,7 +1107,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
               >
                 {hasImage ? (
                   // Pokédex: Pokémon que falta aparece como a reserva de modelo (carta genérica apagada)
-                  <img src={slot.image_url} alt={slot.name ?? ''} className={`absolute inset-0 w-full h-full object-contain ${isPokedex && !isOccupied ? 'opacity-35 grayscale' : ''}`} />
+                  <img src={slot.image_url} alt={slot.name ?? ''} draggable={false} className={`absolute inset-0 w-full h-full object-contain ${isPokedex && !isOccupied ? 'opacity-35 grayscale' : ''}`} />
                 ) : slot.reserved ? (
                   // Reservado: apagado enquanto vazio; marcado (sem foto) mostra a carta genérica mais forte
                   <>
@@ -1104,6 +1137,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
                   </span>
                 )}
               </button>
+              </div>
             )
           })}
         </div>
@@ -1220,6 +1254,17 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       {duplicating && (
         <DuplicateFormatDialog fichario={fichario} userId={session.user.id} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
       )}
+      {dragging && canMove && (
+        <MoveDropPanel {...moveDestinations} onDrop={d => { setMoving({ ...dragging, key: d.key }); setDragging(null) }} />
+      )}
+      {moving && folhas[moving.fi]?.slots[moving.idx] && (
+        <MoveCardDialog
+          userId={session.user.id} sourceFichario={fichario}
+          sourcePageId={folhas[moving.fi].id} sourceIdx={moving.idx} slot={folhas[moving.fi].slots[moving.idx]}
+          destinations={moveDestinations.destinations} destError={moveDestinations.error} initialKey={moving.key}
+          onMoved={handleMoved} onClose={() => setMoving(null)}
+        />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         danger
@@ -1246,6 +1291,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
           onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}
           onClear={idx => handleClearSlot(openSlot.fi, idx)}
           onBatchSaved={handleBatchSaved}
+          onMove={canMove ? () => { setMoving({ fi: openSlot.fi, idx: openSlot.idx }); setOpenSlot(null) } : undefined}
         />
       )}
     </div>
@@ -1322,6 +1368,17 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       {duplicating && (
         <DuplicateFormatDialog fichario={fichario} userId={session.user.id} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
       )}
+      {dragging && canMove && (
+        <MoveDropPanel {...moveDestinations} onDrop={d => { setMoving({ ...dragging, key: d.key }); setDragging(null) }} />
+      )}
+      {moving && folhas[moving.fi]?.slots[moving.idx] && (
+        <MoveCardDialog
+          userId={session.user.id} sourceFichario={fichario}
+          sourcePageId={folhas[moving.fi].id} sourceIdx={moving.idx} slot={folhas[moving.fi].slots[moving.idx]}
+          destinations={moveDestinations.destinations} destError={moveDestinations.error} initialKey={moving.key}
+          onMoved={handleMoved} onClose={() => setMoving(null)}
+        />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         danger
@@ -1348,6 +1405,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
           onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}
           onClear={idx => handleClearSlot(openSlot.fi, idx)}
           onBatchSaved={handleBatchSaved}
+          onMove={canMove ? () => { setMoving({ fi: openSlot.fi, idx: openSlot.idx }); setOpenSlot(null) } : undefined}
         />
       )}
     </div>

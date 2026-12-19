@@ -29,6 +29,7 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
 - Mudanças de funcionalidade passam pelo OpenSpec (`openspec/changes/`)
 - Estilo com classes Tailwind inline + utilitários próprios de src/index.css; todo elemento tem variante `dark:`
 - Telas têm layout PC e celular, escolhido por `?mode=pc|mobile`
+- Todo botão que abre mais opções usa `components/FloatingPanel.jsx`. Ele leva o menu para o `<body>`, preso ao botão, e abre por cima de tudo. Um `absolute` dentro de cabeçalho com vidro (`backdrop-blur`) fica preso atrás da barra seguinte.
 - Há gravações otimistas no Supabase. Confira erros de persistência e recarregue a página ao testar.
 
 ## Regras de negócio que não aparecem óbvias no código
@@ -38,6 +39,12 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
   - Cada espaço fica na mesma folha, linha e coluna. Carta sem posição vai para o próximo espaço livre.
   - Mescla que não cabe é desfeita e a carta dela é apagada da cópia, com aviso antes de confirmar.
   - Fotos enviadas são copiadas para a pasta do fichário novo.
+- Mover carta: `moveCard` em `lib/ficharios.js`, regras em `lib/cardMove.js`.
+  - O destino é outro fichário seu ou o Excesso. No PC dá para arrastar para o painel `MoveDropPanel`; no espaço há o botão "Mover para…" (`MoveCardDialog`, com mapa de espaços livres).
+  - O Excesso soma na mesma carta e idioma (até 99).
+  - Do Excesso ×N sai 1 cópia, e o preço pago fica com a pilha.
+  - Grava o destino e depois a origem. Se a origem falhar, relê e desfaz o destino.
+  - Foto enviada é copiada para o destino; a antiga sai depois.
 - Fichário a partir de modelo (Novo Fichário: Em branco, Pokédex por região, Set inteiro; `lib/binderTemplates.js`).
   - As folhas nascem com espaços reservados: `slot.reserved` = `{ pokemon_id, name, number }` ou `{ tcgdex_id, name, number, total, image_url }`.
   - O espaço reservado fica com `image_url` null, então não conta como carta.

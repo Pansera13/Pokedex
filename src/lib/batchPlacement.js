@@ -7,7 +7,7 @@ const TCGDEX_IMAGE = /^https:\/\/assets\.tcgdex\.net\/[a-z-]+\/[^/]+\/([A-Za-z0-
 
 const clampQuantity = q => Math.max(1, Math.min(MAX_QUANTITY, Math.trunc(Number(q)) || 1))
 const slotQuantity = q => (Number.isInteger(q) && q > 0 && q <= MAX_QUANTITY ? q : 1)
-const refOf = x => x?.tcgdex_id || x?.tcgdexId || x?.image_url?.match(TCGDEX_IMAGE)?.slice(1, 3).join('-') || x?.image_url || null
+export const refOf = x => x?.tcgdex_id || x?.tcgdexId || x?.image_url?.match(TCGDEX_IMAGE)?.slice(1, 3).join('-') || x?.image_url || null
 const identity = (ref, language) => `${ref}|${language ?? ''}`
 const isEmptySlot = s => !!s && !s.occupied && !s.image_url && !s.reserved // null = coberto por mescla; reserved = guardado para uma carta do modelo
 

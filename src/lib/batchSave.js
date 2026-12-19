@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
-import { EXCESSO, getOrCreateInternal } from './ficharios'
-import { missingView, ownerPage, pageUpdate } from './physicalCard'
+import { EXCESSO, getOrCreateInternal, loadOwnedBinder as loadBinder, loadOwnerPages as ownerPages } from './ficharios'
+import { pageUpdate } from './physicalCard'
 import { planBinderPlacement, planPokedexInserts } from './batchPlacement'
 import { notifyCollectionChanged } from './collectionEvents'
 
@@ -12,24 +12,6 @@ import { notifyCollectionChanged } from './collectionEvents'
 export const POKEDEX_DESTINATION = { kind: 'pokedex' }
 
 const NOT_CONFIRMED = 'O banco não confirmou a gravação.'
-
-// Folhas do dono com o preço pago de cada espaço (view privada; sem ela, só as folhas)
-async function ownerPages(ficharioId) {
-  const read = (table, columns) => supabase.from(table).select(columns).eq('fichario_id', ficharioId).order('position', { ascending: true })
-  const result = await read('my_physical_pages', 'id, position, slots, slot_purchases')
-  if (!result.error) return result.data.map(ownerPage)
-  if (!missingView(result.error)) throw result.error
-  const plain = await read('folhas', 'id, position, slots')
-  if (plain.error) throw plain.error
-  return plain.data
-}
-
-async function loadBinder(ficharioId, userId) {
-  const { data, error } = await supabase.from('ficharios').select('id, user_id, name, cols, rows').eq('id', ficharioId).maybeSingle()
-  if (error) throw error
-  if (!data || data.user_id !== userId) throw new Error('Fichário não encontrado.')
-  return data
-}
 
 // Grava os itens num fichário (ou no Excesso). Folha que falhar marca os itens dela como não salvos
 async function saveToBinder(binder, items) {

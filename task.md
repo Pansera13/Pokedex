@@ -2,6 +2,12 @@
 
 ## Agora
 
+**18/12/2026 · Mover carta** — Branch `feat/mover-carta`, criada a partir de `feat/fichario-modelo` (`55d8661`, já no GitHub). Sem commit e sem SQL.
+- **Como move:** arrastar no PC ou "Mover para…" no espaço, com escolha do espaço livre num mapa. O Excesso soma até 99. Do Excesso ×N sai 1 cópia.
+- **Revisão de React:** os achados foram corrigidos (preço duplicado, foto órfã, trava de "espaço mudou", releitura antes de desfazer e arrastar no Firefox). Os 78 testes e o build passam.
+- **Ainda não foi testado logado no navegador.**
+- **Pendente:** a gravação não é atômica. Uma RPC no Postgres resolveria, mas exige SQL.
+
 **18/12/2026 · Fichário a partir de modelo** — Branch `feat/fichario-modelo`, criada a partir de `feat/duplicar-formato` (`ae9108c`, já no GitHub). Sem commit e sem SQL, porque `reserved` fica dentro do JSON `folhas.slots`. Novo Fichário oferece três modelos: Em branco, Pokédex por região (ou Todas) e Set inteiro. Os espaços reservados aparecem com a carta genérica ou oficial apagada, e o espaço tem os botões "Usar esta carta" e "Buscar cartas". Os achados da revisão de React foram corrigidos, e os 68 testes e o build passam. **Ainda não foi testado logado no navegador.**
 
 **18/12/2026 · Duplicar com outro formato** — Branch `feat/duplicar-formato`, criada a partir de `feat/escanear-lote` (`ec84169`, já no GitHub). Sem commit e sem SQL. Botão no fichário e janela `DuplicateFormatDialog`, com estas regras:

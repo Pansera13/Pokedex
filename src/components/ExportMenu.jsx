@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { loadInventory, INVENTORY_COLUMNS, deckAsPtcgl } from '../lib/inventory'
 import { toCsv } from '../lib/exportCsv'
+import FloatingPanel from './FloatingPanel'
 
 const NOTICE_MS = 5000
 const ITEM = 'w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-violet-50 focus:bg-violet-50 outline-none dark:text-gray-200 dark:hover:bg-white/10 dark:focus:bg-white/10'
@@ -51,6 +52,7 @@ export default function ExportMenu({ kind, id = null, title }) {
   const [notice, setNotice] = useState('')
   const boxRef = useRef(null)
   const buttonRef = useRef(null)
+  const panelRef = useRef(null) // o painel fica no <body> (FloatingPanel), fora do boxRef
   const noticeTimer = useRef(null)
   const panelId = useId()
   useEffect(() => () => clearTimeout(noticeTimer.current), [])
@@ -63,9 +65,10 @@ export default function ExportMenu({ kind, id = null, title }) {
   // Fecha ao clicar fora, ao sair com o Tab ou com Esc (devolvendo o foco ao botão)
   useEffect(() => {
     if (!open) return
-    const onDown = e => { if (!boxRef.current?.contains(e.target)) close() }
+    const inside = target => boxRef.current?.contains(target) || panelRef.current?.contains(target)
+    const onDown = e => { if (!inside(e.target)) close() }
     const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close({ refocus: true }) } }
-    const onFocus = e => { if (!boxRef.current?.contains(e.target)) close() }
+    const onFocus = e => { if (!inside(e.target)) close() }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     document.addEventListener('focusin', onFocus)
@@ -127,8 +130,8 @@ export default function ExportMenu({ kind, id = null, title }) {
         className={`text-sm px-3 py-1.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-white/60 dark:border-white/15 dark:text-gray-200 dark:hover:bg-white/10 ${busy ? 'opacity-60 cursor-wait' : ''}`}>
         {busy ? 'Gerando…' : 'Exportar ▾'}
       </button>
-      {open && (
-        <div id={panelId} className="absolute right-0 z-40 mt-1 w-64 rounded-xl bg-white shadow-lg border border-gray-100 py-1 dark:bg-[#161A2E] dark:border-white/10">
+      <FloatingPanel anchorRef={buttonRef} panelRef={panelRef} open={open} id={panelId}
+        className="w-64 rounded-xl bg-white shadow-lg border border-gray-100 py-1 dark:bg-[#161A2E] dark:border-white/10">
           <button type="button" onClick={exportCsv} className={ITEM}>Planilha (CSV)</button>
           <button type="button" onClick={openPrint} className={ITEM}>PDF para inventário ou seguro</button>
           {kind === 'deck' && (
@@ -137,8 +140,7 @@ export default function ExportMenu({ kind, id = null, title }) {
               <button type="button" onClick={downloadPtcgl} className={ITEM}>Baixar lista do Pokémon TCG Live (.txt)</button>
             </>
           )}
-        </div>
-      )}
+      </FloatingPanel>
       {createPortal(
         <p role="status" aria-live="polite"
           className={notice ? 'fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-4 py-2 rounded-xl bg-gray-900 text-white text-sm shadow-lg dark:bg-white dark:text-gray-900' : 'sr-only'}>
