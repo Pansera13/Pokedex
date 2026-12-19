@@ -1,6 +1,51 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { formatBRL } from '../lib/prices'
 import { COMPANIES, CONDITIONS, GRADES, priceDifference } from '../lib/physicalCard'
+import { getEnglishCard } from '../lib/tcgdex'
+import { findPsa10Reference } from '../lib/cardz'
+
+const usd = n => n.toLocaleString('pt-BR', { style: 'currency', currency: 'USD', maximumFractionDigits: n >= 100 ? 0 : 2 })
+const day = iso => {
+  const d = iso ? new Date(iso) : null
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : null
+}
+
+// Carta graduada pela PSA: preço de referência PSA 10 e população (CardZ Marketcap).
+// A carta é achada pelo nome em inglês, número, total do set e idioma; se houver dúvida, não mostra nada.
+function Psa10Reference({ tcgdexId, language }) {
+  const [state, setState] = useState({ status: 'loading', ref: null })
+  useEffect(() => {
+    let cancelled = false
+    setState({ status: 'loading', ref: null })
+    getEnglishCard(tcgdexId)
+      .then(card => card && findPsa10Reference({
+        name: card.name, number: card.localId, total: card.set?.cardCount?.official ?? null,
+        language, setName: card.set?.name ?? null,
+      }))
+      .then(ref => { if (!cancelled) setState({ status: ref ? 'ok' : 'none', ref: ref ?? null }) })
+      .catch(() => { if (!cancelled) setState({ status: 'error', ref: null }) })
+    return () => { cancelled = true }
+  }, [tcgdexId, language])
+
+  if (state.status !== 'ok') {
+    const text = state.status === 'loading' ? 'Buscando referência PSA 10…'
+      : state.status === 'error' ? 'CardZ fora do ar agora.'
+      : language === 'OTHER' ? 'Referência PSA 10 só para cartas em inglês, português, japonês ou coreano.'
+      : 'Sem referência PSA 10 para esta carta na CardZ.'
+    return <p role="status" className="mt-2 text-xs text-gray-500 dark:text-gray-400">{text}</p>
+  }
+  const { ref } = state
+  return (
+    <div role="status" className="mt-2 rounded-lg bg-black/5 px-3 py-2 text-xs text-gray-700 dark:bg-white/5 dark:text-gray-200">
+      <p><strong>PSA 10 (referência{language === 'PT_BR' ? ', edição em inglês' : ''}):</strong> {usd(ref.psa10Usd)}{ref.psa10AsOf && <span className="text-gray-500 dark:text-gray-400"> em {day(ref.psa10AsOf)}</span>}</p>
+      {ref.populationPsa10 != null && <p>População PSA 10: {ref.populationPsa10.toLocaleString('pt-BR')}</p>}
+      {ref.ungradedUsd != null && <p>Sem graduação: {usd(ref.ungradedUsd)}</p>}
+      <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+        Fonte: <a href={ref.url} target="_blank" rel="noopener noreferrer" className="underline">CardZ Marketcap</a>{ref.asOf && `, dados de ${day(ref.asOf)}`}. Em dólar, não entra no valor da coleção.
+      </p>
+    </div>
+  )
+}
 
 export function GradeBadge({ card }) {
   if (!COMPANIES.includes(card?.grading_company) || !GRADES.includes(Number(card.grade))) return null
@@ -44,7 +89,8 @@ export function usePhysicalCard(card) {
 }
 
 const control = 'mt-1 block w-full min-w-0 rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm text-gray-900 focus:ring-2 focus:ring-violet-400 dark:border-white/20 dark:bg-slate-900 dark:text-gray-100'
-export function PhysicalFields({ physical, current }) {
+// reference: { tcgdexId, language } da carta, para a referência PSA 10 quando a graduação é PSA
+export function PhysicalFields({ physical, current, reference }) {
   const { fields, update } = physical
   const bind = key => ({ value: fields[key], onChange: e => update(key, e.target.value) })
   return (
@@ -79,6 +125,7 @@ export function PhysicalFields({ physical, current }) {
       <div className="mt-2">
         <Result current={current} paid={fields.purchase_price_brl} />
         {fields.purchase_price_brl !== '' && current == null && <p className="text-xs">Informe o valor atual para calcular o resultado.</p>}
+        {fields.grading_company === 'PSA' && reference?.tcgdexId && <Psa10Reference tcgdexId={reference.tcgdexId} language={reference.language} />}
       </div>
     </fieldset>
   )

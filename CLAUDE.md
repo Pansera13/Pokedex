@@ -30,6 +30,7 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
 - Estilo com classes Tailwind inline + utilitários próprios de src/index.css; todo elemento tem variante `dark:`
 - Telas têm layout PC e celular, escolhido por `?mode=pc|mobile`
 - Todo botão que abre mais opções usa `components/FloatingPanel.jsx`. Ele leva o menu para o `<body>`, preso ao botão, e abre por cima de tudo. Um `absolute` dentro de cabeçalho com vidro (`backdrop-blur`) fica preso atrás da barra seguinte.
+- Caixas `superficie-vidro` ficam sempre na camada de baixo (`position: relative; z-index: 0`, na camada base de `src/index.css`). Quem precisa ficar por cima usa `z-*` próprio ou portal; as classes `sticky`, `fixed` e `z-*` da própria caixa continuam valendo.
 - Há gravações otimistas no Supabase. Confira erros de persistência e recarregue a página ao testar.
 
 ## Regras de negócio que não aparecem óbvias no código
@@ -75,6 +76,11 @@ Leia `docs/CODEMAPS/` antes de mexer em algo grande:
   - Fichário: cada cópia ocupa o primeiro espaço vazio; sem espaço, cria folhas novas.
   - Excesso: soma no espaço da mesma carta e idioma, até 99.
   - As cartas que falham ficam na fila. No fichário, salvar em lote fecha o espaço aberto e relê as folhas.
+- APIs externas grátis, sem chave e com CORS:
+  - **PokéAPI** (`lib/pokeapi.js`, `PokemonEvolution`): a página do Pokémon mostra altura, peso, lendário/mítico e a cadeia de evolução clicável. Se a PokéAPI falhar, o bloco some.
+  - **CardZ Marketcap** (`lib/cardz.js`): numa carta graduada PSA, "Carta física" mostra o preço de referência PSA 10, a população e o preço sem graduação, em US$, com a citação da fonte. Esse valor não entra no total da coleção.
+  - A carta da CardZ só é usada quando idioma, número, total, set e nome exato batem. Na dúvida, nada aparece. Idioma "Outro" não busca.
+  - Avaliação das outras APIs do public-apis em task.md (19/12/2026).
 - Menu fixo no topo vem de `AppShell` + `TopNav` (só com sessão); páginas usam `h-full`/`min-h-full`, não `h-screen`, e não repetem busca/avatar/tema/sair no próprio cabeçalho
 
 ## Cuidados

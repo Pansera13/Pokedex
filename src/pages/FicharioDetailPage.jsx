@@ -529,7 +529,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
           </div>
 
           {isOwner
-            ? <PhysicalFields physical={physical} current={manualValue === '' ? marketPrice : Number(manualValue)} />
+            ? <PhysicalFields physical={physical} current={manualValue === '' ? marketPrice : Number(manualValue)} reference={{ tcgdexId, language }} />
             : slot.condition && <p className="text-sm text-gray-600 dark:text-gray-300">Estado de conservação: {slot.condition}</p>}
           {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
 

@@ -85,6 +85,16 @@
   }
 }
 
+/* Caixas de vidro ficam sempre na camada de baixo: o backdrop-blur cria uma camada própria e, sem isso,
+   a caixa seguinte na página passava por cima de menus, painéis e avisos. Fica na camada base para que
+   as classes da própria caixa (sticky, fixed, z-20…) continuem valendo nos cabeçalhos e no menu do topo. */
+@layer base {
+  .superficie-vidro {
+    position: relative;
+    z-index: 0;
+  }
+}
+
 /* Deckbox de couro: faces da caixa 3D (components/Deckbox.jsx). Debrum vermelho e costura tracejada. */
 @utility couro-deckbox {
   background:

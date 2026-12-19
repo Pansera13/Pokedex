@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
 import CardList from '../components/CardList'
+import PokemonEvolution from '../components/PokemonEvolution'
 import CardForm from '../components/CardForm'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getCardPrices, getRates, unitValue, tcgdexRefOf } from '../lib/prices'
@@ -192,6 +193,7 @@ export default function PokemonDetailPage() {
             className="w-44 rounded-2xl shadow-md"
           />
         </div>
+        <PokemonEvolution key={pokemon.id} pokemonId={pokemon.id} />
 
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-200">

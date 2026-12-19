@@ -2,6 +2,19 @@
 
 ## Agora
 
+**19/12/2026 · APIs externas** — Branch `feat/apis-externas`, criada a partir de `feat/deck-formato` (`e38eb17`, já no GitHub). Sem commit, sem SQL e sem chaves. Avaliei as 15 APIs de Pokémon do public-apis.
+- **Integradas:**
+  - **PokéAPI:** evoluções, altura e peso na página do Pokémon.
+  - **CardZ:** referência PSA 10 nas cartas graduadas PSA.
+- **Descartadas:**
+  - **pokemontcg.io:** instável, com legalidade e preços desatualizados.
+  - **Repetem o que o app já tem:** os GraphQL e o PokéSprite.
+  - **Plano grátis curto demais ou pago:** Master Setter (português só no pago), PokéWallet, Valo.Data e TickerMint.
+  - **Worth the Rip:** só produtos lacrados, que o app não registra.
+  - **NeoSatoshi:** fica para depois. Precisa de conta e chave do usuário; são 50 cartas por mês grátis.
+- **Revisão de React:** os achados foram corrigidos (idioma "Outro", total ausente, set e nome exato, prefixo do número, limite de tempo, datas, acessibilidade). Os 98 testes e o build passam. As duas APIs foram testadas no navegador.
+- **Ainda não foi testado logado.**
+
 **19/12/2026 · Deck legal em Standard/Expanded** — Branch `feat/deck-formato`, criada a partir de `feat/mover-carta` (`aecda6b`, já no GitHub). Sem commit e sem SQL.
 - **O que faz:** selos Standard e Expanded no deck e na importação. As cartas que não valem no formato escolhido ganham destaque vermelho. A reimpressão legal vale (Pokémon só com o mesmo texto de jogo).
 - **Revisão de React:** os achados foram corrigidos (limite de candidatas, comparação de texto, falha por formato, `legal` ausente, id lido da imagem, acessibilidade). Os 86 testes e o build passam. A busca na TCGdex foi testada no navegador.

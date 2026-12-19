@@ -217,7 +217,7 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }) {
             </p>
           </div>
 
-          <PhysicalFields physical={physical} current={manualValue === '' ? marketPrice : Number(manualValue)} />
+          <PhysicalFields physical={physical} current={manualValue === '' ? marketPrice : Number(manualValue)} reference={{ tcgdexId, language }} />
           {saveError && <p role="alert" className="text-sm text-red-500 dark:text-red-400">{saveError}</p>}
 
           {/* Actions */}
