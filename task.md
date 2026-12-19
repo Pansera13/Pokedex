@@ -2,6 +2,14 @@
 
 ## Agora
 
+**18/12/2026 · Escanear em lote** — Branch `feat/escanear-lote`, sem SQL. O "Modo lote" do scanner (`CameraScanner` + `ScanQueue`) tem fila com corrigir, remover e quantidade. O destino é Pokédex, Excesso ou um fichário, e "Salvar todas" grava tudo de uma vez:
+- regras em `lib/batchPlacement.js`, com testes;
+- gravação em `lib/batchSave.js`.
+
+Os achados da revisão de React foram corrigidos e os 53 testes e o build passam. **Ainda não foi testado logado no navegador**, porque falta o login do usuário. Também falta controle de versão das folhas, para gravações simultâneas na mesma folha.
+
+**18/12/2026 · Publicado** — A `main` foi do `d1980a3` ao `c07496a` sem merge, e a Vercel publicou em produção (`dpl_2tWQY3JgwYHzFqQAkfLgM9Vwnrk8`, READY). Entraram a Home nova, a importação e exportação, e as entregas do Codex que já estavam na Vercel desde `fb55c87`, agora também na `main`. Não houve SQL novo. O site respondeu na tela de login, e o pacote publicado tem a Home nova, a importação e a página de impressão.
+
 **18/12/2026 · Colagem em Buscar carta** — A branch `feat/colar-imagem-carta` adiciona leitura de uma imagem por vez no campo da busca. A implementação é local, sem publicação. A importação e a exportação continuam com mudanças locais separadas, ainda sem commit.
 
 **18/12/2026 · Importar e exportar (em andamento)** — Branch `feat/importar-exportar`, criada a partir de `docs/entrega-claude-2026-12-18` (código de `fb55c87`). Sem commit, sem push e sem SQL. Importação de deck do Pokémon TCG Live com revisão, exportação em CSV, PDF (página `/imprimir/...`) e lista do PTCGL. Os 38 testes Node e o build passam, e a busca na TCGdex foi conferida com uma lista real. Os achados dos revisores de React e de segurança foram corrigidos. Telas testadas logado em 18/12 (ver Passagens). Pronto para commit, quando o usuário pedir.

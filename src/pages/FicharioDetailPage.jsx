@@ -60,7 +60,7 @@ function validateRect(selected, cols) {
 }
 
 // ── Slot detail modal (mirrors CardForm) ─────────────────────────────────────
-function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false, onClose, onSave, onUnmerge, onClear }) {
+function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false, onClose, onSave, onUnmerge, onClear, onBatchSaved }) {
   const { session } = useAuth()
   const [imageUrl, setImageUrl] = useState(slot.image_url ?? '')
   const [collection, setCollection] = useState(slot.collection ?? '')
@@ -298,6 +298,8 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
                     setShowCamera(false)
                   }}
                   onClose={() => setShowCamera(false)}
+                  batchDestination={isExcess ? { kind: 'excesso' } : { kind: 'fichario', id: ficharioId }}
+                  onBatchSaved={onBatchSaved}
                 />
               )}
 
@@ -800,6 +802,13 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     paused: !!openSlot || mergeMode || unmergeMode || editingName || addingFolha || deletingFolha || confirmDelete,
   })
 
+  // Lote salvo pelo scanner do espaço aberto: fecha o espaço (a folha dele está velha) e relê as folhas
+  function handleBatchSaved() {
+    setOpenSlot(null)
+    // Se falhar ou houver gravação em curso, a releitura automática (15 s) pega depois
+    refreshFolhas({ isStale: () => false }).catch(() => {})
+  }
+
   function handleSlotClick(fi, idx) {
     const slot = folhas[fi]?.slots[idx]
     if (!slot || (isPokedex && !slot.image_url)) return
@@ -1187,6 +1196,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
           onSave={(idx, data) => handleSaveSlot(openSlot.fi, idx, data)}
           onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}
           onClear={idx => handleClearSlot(openSlot.fi, idx)}
+          onBatchSaved={handleBatchSaved}
         />
       )}
     </div>
@@ -1284,6 +1294,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
           onSave={(idx, data) => handleSaveSlot(openSlot.fi, idx, data)}
           onUnmerge={idx => handleUnmerge(openSlot.fi, idx)}
           onClear={idx => handleClearSlot(openSlot.fi, idx)}
+          onBatchSaved={handleBatchSaved}
         />
       )}
     </div>

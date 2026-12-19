@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
 import CameraScanner from '../components/CameraScanner'
+import { POKEDEX_DESTINATION } from '../lib/batchSave'
 import { useAuth } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 import { usePreloadImages } from '../hooks/usePreloadImages'
@@ -394,6 +395,7 @@ export default function MobileGalleryPage() {
         <CameraScanner
           onCardScanned={handleCardScanned}
           onClose={() => setShowScanner(false)}
+          batchDestination={POKEDEX_DESTINATION}
         />
       )}
       {extraError && (

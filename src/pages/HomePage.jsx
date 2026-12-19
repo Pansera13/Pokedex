@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import CameraScanner from '../components/CameraScanner'
+import { POKEDEX_DESTINATION } from '../lib/batchSave'
 import CardZoomViewer from '../components/CardZoomViewer'
 import ProgressRing from '../components/ProgressRing'
 import { useAuth } from '../contexts/AuthContext'
@@ -378,7 +379,7 @@ function Dashboard({ userId }) {
           ? <RecentCards cards={summary.recent} isPC={isPC} />
           : <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">As cartas novas aparecem aqui com a data em que foram adicionadas.</p>)}
       </section>
-      {scanning && <CameraScanner onCardScanned={scanned} onClose={() => setScanning(false)} />}
+      {scanning && <CameraScanner onCardScanned={scanned} onClose={() => setScanning(false)} batchDestination={POKEDEX_DESTINATION} />}
     </div>
   )
 }

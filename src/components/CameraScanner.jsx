@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { getCardDetails, fetchCardVariants } from '../lib/tcgdex'
 import { extractPokemonName, extractNumber as extractNumberFromOcr, smartSearch } from '../lib/cardOcr'
 import pokemonData from '../data/pokemon.json'
+import ScanQueue from './ScanQueue'
 
 // Texto digitado: aceita "019/114", "19", "Pikachu", "Pikachu 019/114"
 function parseManual(text) {
@@ -41,13 +42,14 @@ function prepareFrame(video, canvas) {
   ctx.putImageData(img, 0, 0)
 }
 
-export default function CameraScanner({ onCardScanned, onClose }) {
+// batchDestination: liga o "Modo lote" (fila + "Salvar todas") e diz o destino já escolhido; onBatchSaved roda ao fechar se algo foi salvo
+export default function CameraScanner({ onCardScanned, onClose, batchDestination, onBatchSaved }) {
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const streamRef = useRef(null)
   const workerRef = useRef(null)
 
-  const [phase, setPhase] = useState('stream') // 'stream' | 'processing' | 'results' | 'error'
+  const [phase, setPhase] = useState('stream') // 'stream' | 'processing' | 'results' | 'queue' | 'error'
   const [errorMsg, setErrorMsg] = useState('')
   const [capturedSrc, setCapturedSrc] = useState(null)
   const [detected, setDetected] = useState(null) // { name, number }
@@ -58,6 +60,18 @@ export default function CameraScanner({ onCardScanned, onClose }) {
   const [expandedCard, setExpandedCard] = useState(null)
   const [variants, setVariants] = useState([])
   const [loadingVariants, setLoadingVariants] = useState(false)
+  const [batch, setBatch] = useState(false)
+  const [queue, setQueue] = useState([]) // [{ key, card, quantity }]
+  const [correctingKey, setCorrectingKey] = useState(null)
+  const [lastAdded, setLastAdded] = useState(null)
+  const [confirmClose, setConfirmClose] = useState(false)
+  const [errorBanner, setErrorBanner] = useState(null)
+  const [saving, setSaving] = useState(false) // "Salvar todas" em andamento: não deixa sair da fila nem fechar
+  const [hasSaved, setHasSaved] = useState(false)
+  const nextKey = useRef(0)
+  const selection = useRef(0) // cada troca de tela invalida a carta que ainda estava sendo lida
+  // Depois de salvar algo (ou com fila), o modo lote não desliga: o caminho de carta única não avisa a tela de baixo
+  const batchLocked = queue.length > 0 || hasSaved
 
   useEffect(() => {
     if (phase !== 'stream') return
@@ -102,9 +116,65 @@ export default function CameraScanner({ onCardScanned, onClose }) {
     streamRef.current = null
   }
 
-  function handleClose() {
+  function finish() {
     stopStream()
+    if (hasSaved) onBatchSaved?.()
     onClose()
+  }
+
+  // Com cartas na fila, pede confirmação antes de descartar
+  function handleClose() {
+    if (saving) return
+    if (queue.length) { setConfirmClose(true); return }
+    finish()
+  }
+
+  function backToCamera() {
+    selection.current++
+    setPhase('stream')
+    setCapturedSrc(null)
+    setResults([])
+    setDetected(null)
+    setExpandedCard(null)
+    setCorrectingKey(null)
+    setErrorBanner(null)
+  }
+
+  function addToQueue(details, card, replaceKey) {
+    const scanned = { ...details, total: details.total ?? card.total ?? null }
+    if (replaceKey) {
+      setQueue(prev => prev.map(i => (i.key === replaceKey ? { ...i, card: scanned } : i)))
+      backToCamera()
+      setPhase('queue')
+      return
+    }
+    setQueue(prev => [...prev, { key: `scan-${nextKey.current++}`, card: scanned, quantity: 1 }])
+    setLastAdded(scanned.name ?? 'Carta')
+    backToCamera()
+  }
+
+  function correctItem(item) {
+    selection.current++
+    const c = item.card
+    const text = [c.name, c.localId && `${c.localId}${c.total ? `/${c.total}` : ''}`].filter(Boolean).join(' ')
+    setCorrectingKey(item.key)
+    setDetected(null)
+    setCapturedSrc(null)
+    setExpandedCard(null)
+    setResults([])
+    setManualText(text)
+    setPhase('results')
+    handleSearch(text)
+  }
+
+  // Salvas saem da fila; as que falharam ficam (com só as cópias que faltaram, se parte entrou)
+  function handleSaved({ savedKeys, failed }) {
+    const saved = new Set(savedKeys)
+    const remaining = new Map(failed.filter(f => f.remaining).map(f => [f.key, f.remaining]))
+    if (savedKeys.length || remaining.size) setHasSaved(true)
+    setQueue(prev => prev
+      .filter(i => !saved.has(i.key))
+      .map(i => (remaining.has(i.key) ? { ...i, quantity: remaining.get(i.key) } : i)))
   }
 
   async function capture() {
@@ -112,6 +182,7 @@ export default function CameraScanner({ onCardScanned, onClose }) {
     const canvas = canvasRef.current
     if (!video || !canvas || video.videoWidth === 0) return
 
+    setLastAdded(null)
     prepareFrame(video, canvas)
     setCapturedSrc(canvas.toDataURL('image/jpeg', 0.8))
     stopStream()
@@ -172,8 +243,13 @@ export default function CameraScanner({ onCardScanned, onClose }) {
 
   async function selectCard(card) {
     setApplying(card.id)
+    setErrorBanner(null)
+    const inBatch = batch || !!correctingKey
+    const replaceKey = correctingKey
+    const current = selection.current
     try {
       const details = await getCardDetails(card)
+      if (inBatch && current !== selection.current) return // saiu desta tela enquanto a carta era lida
       // TCGdex nem sempre retorna dexId — tenta casar pelo nome no pokemonData local
       if (!details.pokemonId) {
         // Testa nome PT e EN; aceita "Pikachu", "Pikachu V", "Pikachu VMAX", "Pikachu-ex", etc.
@@ -184,11 +260,15 @@ export default function CameraScanner({ onCardScanned, onClose }) {
         })
         if (found) details.pokemonId = found.id
       }
+      if (inBatch) { addToQueue(details, card, replaceKey); return }
       onCardScanned(details)
       stopStream()
+    } catch (err) {
+      if (inBatch) { setLastAdded(null); setErrorBanner(`Não foi possível ler essa carta. ${err?.message ?? ''}`.trim()) }
+      else throw err
     } finally {
       setApplying(null)
-      onClose()
+      if (!inBatch) onClose()
     }
   }
 
@@ -199,7 +279,10 @@ export default function CameraScanner({ onCardScanned, onClose }) {
       {phase === 'error' && (
         <div className="flex-1 flex flex-col items-center justify-center p-6 gap-4">
           <p className="text-white text-center text-sm">{errorMsg}</p>
-          <button onClick={onClose} className="px-6 py-2 bg-white text-black rounded-xl font-semibold">Fechar</button>
+          {queue.length > 0 && (
+            <button onClick={() => setPhase('queue')} className="px-6 py-2 bg-violet-600 text-white rounded-xl font-semibold">Ver fila ({queue.length})</button>
+          )}
+          <button onClick={handleClose} className="px-6 py-2 bg-white text-black rounded-xl font-semibold">Fechar</button>
         </div>
       )}
 
@@ -215,14 +298,34 @@ export default function CameraScanner({ onCardScanned, onClose }) {
             </div>
           </div>
           <div className="p-6 flex flex-col items-center gap-3 bg-black/80">
+            {batch && lastAdded && <p role="status" className="text-emerald-300 text-xs text-center truncate max-w-full">✓ {lastAdded} na fila</p>}
+            {errorBanner && <p role="alert" className="text-red-300 text-xs text-center">{errorBanner}</p>}
             <p className="text-white/60 text-xs text-center">Enquadre a carta inteira na moldura, com boa luz</p>
-            <button
-              onClick={capture}
-              className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-lg active:scale-95 transition-transform"
-            >
-              <span className="text-2xl">📷</span>
-            </button>
-            <button onClick={handleClose} className="text-white/50 text-sm mt-1">Cancelar</button>
+            <div className="w-full max-w-xs grid grid-cols-3 items-center">
+              <div className="justify-self-start">
+                {batchDestination && (
+                  <label className="flex items-center gap-1.5 text-white/80 text-xs cursor-pointer select-none">
+                    <input type="checkbox" checked={batch} disabled={batchLocked} onChange={e => setBatch(e.target.checked)} className="accent-violet-500" />
+                    Modo lote
+                  </label>
+                )}
+              </div>
+              <button
+                onClick={capture}
+                aria-label="Fotografar carta"
+                className="justify-self-center w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-lg active:scale-95 transition-transform"
+              >
+                <span className="text-2xl">📷</span>
+              </button>
+              <div className="justify-self-end">
+                {queue.length > 0 && (
+                  <button onClick={() => setPhase('queue')} className="px-3 py-1.5 rounded-full bg-violet-600 text-white text-xs font-semibold">
+                    Fila ({queue.length})
+                  </button>
+                )}
+              </div>
+            </div>
+            <button onClick={handleClose} className="text-white/50 text-sm mt-1">{queue.length ? 'Fechar' : 'Cancelar'}</button>
           </div>
         </>
       )}
@@ -264,6 +367,16 @@ export default function CameraScanner({ onCardScanned, onClose }) {
                 ×
               </button>
             </div>
+            {correctingKey && (
+              <p className="mt-1.5 text-xs text-violet-600 dark:text-violet-400">
+                Corrigindo um item da fila: escolha a carta certa ·{' '}
+                <button onClick={() => { backToCamera(); setPhase('queue') }} className="underline">voltar à fila</button>
+              </p>
+            )}
+            {batch && !correctingKey && (
+              <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">Modo lote: a carta escolhida vai para a fila ({queue.length} na fila)</p>
+            )}
+            {errorBanner && <p role="alert" className="mt-1.5 text-xs text-red-600 dark:text-red-400">{errorBanner}</p>}
             {detected && !nothingRead && (
               <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500 truncate">
                 Lido: {detected.name ?? 'nome ?'} · {detected.number ? `${detected.number.number}/${detected.number.total ?? '?'}` : 'número ?'}
@@ -280,7 +393,7 @@ export default function CameraScanner({ onCardScanned, onClose }) {
                 Digite o nome e/ou número (ex: Pikachu 019/114) acima
               </p>
               <button
-                onClick={() => { setPhase('stream'); setCapturedSrc(null); setResults([]); setDetected(null) }}
+                onClick={backToCamera}
                 className="mt-3 text-sm text-violet-600 dark:text-violet-400 font-medium"
               >
                 Tentar novamente
@@ -329,6 +442,36 @@ export default function CameraScanner({ onCardScanned, onClose }) {
               ))}
             </ul>
           )}
+        </div>
+      )}
+
+      {phase === 'queue' && (
+        <ScanQueue
+          items={queue}
+          defaultDestination={batchDestination}
+          onQuantity={(key, quantity) => setQueue(prev => prev.map(i => (i.key === key ? { ...i, quantity } : i)))}
+          onRemove={key => setQueue(prev => prev.filter(i => i.key !== key))}
+          onCorrect={correctItem}
+          onSaved={handleSaved}
+          onBack={backToCamera}
+          saving={saving}
+          onSavingChange={setSaving}
+        />
+      )}
+
+      {/* Confirmação própria: o ConfirmDialog do app fica abaixo do scanner (z-50 < z-[200]) */}
+      {confirmClose && (
+        <div role="dialog" aria-modal="true" aria-labelledby="scan-close-title" onKeyDown={e => e.key === 'Escape' && setConfirmClose(false)} className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-6">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-[#151829]">
+            <h2 id="scan-close-title" className="text-base font-semibold text-gray-900 dark:text-gray-100">Descartar a fila?</h2>
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+              {queue.length === 1 ? 'Há 1 carta na fila que ainda não foi salva.' : `Há ${queue.length} cartas na fila que ainda não foram salvas.`}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button autoFocus onClick={() => setConfirmClose(false)} className="px-4 py-2 rounded-lg border border-gray-200 text-sm text-gray-700 dark:border-white/15 dark:text-gray-200">Continuar</button>
+              <button onClick={finish} className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold dark:bg-red-500">Descartar e fechar</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

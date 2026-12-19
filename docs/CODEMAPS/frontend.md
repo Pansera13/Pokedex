@@ -39,7 +39,8 @@ src/pages/FicharioDetailPage.jsx (~950 linhas) folhas lado a lado, mesclar/desme
 src/pages/GalleryPage.jsx (~410) Pokédex PC, filtros na URL, folhas extras
 src/pages/MobileGalleryPage.jsx (~420) Pokédex celular, folhas extras, botão de câmera
 src/components/Binder.jsx visual de fichário: Binder, BinderPage, EmptyPocket, binderChromeW/H
-src/components/CameraScanner.jsx (~340) câmera + tesseract.js → TCGdex (helpers de OCR vêm de lib/cardOcr.js)
+src/components/CameraScanner.jsx (~470) câmera + tesseract.js → TCGdex (helpers de OCR vêm de lib/cardOcr.js). Prop `batchDestination` liga o "Modo lote"; `onBatchSaved` roda ao fechar se algo foi salvo
+src/components/ScanQueue.jsx fila do modo lote: quantidade, Corrigir/Remover, destino (Pokédex/Excesso/fichário), "Salvar todas" → lib/batchSave.js (regras puras em lib/batchPlacement.js)
 src/pages/WishlistPage.jsx /desejos (dono) e /desejos/:userId (pública): falta/conseguidas, observação, visibilidade
 src/lib/wishlist.js listWishlist, getWishlistSettings, addToWishlist (evento wishlist:changed), removeFromWishlist, setObtained, updateNote
 src/pages/TradesPage.jsx /trocas: Sugestões (+ busca por Pokémon) · Recebidas · Enviadas
