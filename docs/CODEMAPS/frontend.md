@@ -12,7 +12,7 @@
   /pc                        GalleryPage       Pokédex PC (2 páginas por visualização)
   /mobile                    MobileGalleryPage Pokédex celular (1 página) + scanner
   /pokemon/:id               PokemonDetailPage cartas de um Pokémon (CRUD em `cards`)
-  /ficharios                 FichariosPage     "Meus" + "Explorar" (públicos)
+  /ficharios                 FichariosPage     "Meus" + "Explorar" (só o que é público: perfis — components/PublicPeople.jsx —, fichários inclusive Pokédex/Excesso e decks)
   /ficharios/new             NewFicharioPage   nome, colunas × linhas (fixo), visibilidade
   /perfil                    ProfilePage       nome, avatar, valor + top 10, estatísticas, medalhas
   /excesso                   ExcessoPage       cria/abre __excesso__ e renderiza FicharioDetailPage

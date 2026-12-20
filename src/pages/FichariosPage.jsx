@@ -6,14 +6,15 @@ import { useAuth } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { deleteFichario, EXCESSO, POKEDEX_EXTRA } from '../lib/ficharios'
 import { likeCounts } from '../lib/social'
-import RecentFeed from '../components/RecentFeed'
 import Deckbox from '../components/Deckbox'
+import PublicPeople from '../components/PublicPeople'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { keepIfSame } from '../lib/collectionEvents'
 
 // Fichários internos começam com "__" (ex.: __pokedex_extra__). No LIKE o "_" é coringa
 // de um caractere, então precisa de escape: sem ele, '__%' escondia todo nome com 2+ letras.
 const INTERNAL_NAME_PATTERN = '\\_\\_%'
+const PUBLIC_DECKS_MAX = 50
 // Texto digitado na busca é literal: "%" e "_" não podem virar coringas
 const escapeLike = text => text.replace(/[\\%_]/g, '\\$&')
 
@@ -78,12 +79,13 @@ export default function FichariosPage() {
       setExploringLoading(true)
       setListError('')
       try {
+        // Tudo que é público aparece, inclusive a Pokédex e o Excesso. O perfil do dono entra por left join:
+        // sem perfil o fichário aparece como "Usuário" (o !inner só quando há filtro pelo nome do usuário)
+        const owner = userFilter.trim() ? 'profiles!inner(display_name)' : 'profiles(display_name)'
         let q = supabase
           .from('ficharios')
-          .select('id, name, cols, rows, created_at, profiles!inner(display_name)')
+          .select(`id, name, cols, rows, created_at, ${owner}`)
           .eq('is_public', true)
-          // Dos fichários internos, só o Excesso aparece no Explorar (para trocas)
-          .neq('name', POKEDEX_EXTRA)
           .order('created_at', { ascending: false })
           .limit(50)
         if (nameFilter.trim()) q = q.ilike('name', `%${escapeLike(nameFilter.trim())}%`)
@@ -110,7 +112,7 @@ export default function FichariosPage() {
       .select('id, user_id, name, is_public, cover_card_id, cover_image_url, created_at, deck_cards(id, name, image_url, category, energy_type, rarity, hp, quantity, created_at)')
       .eq('is_public', true)
       .order('created_at', { ascending: false })
-      .limit(12)
+      .limit(PUBLIC_DECKS_MAX)
       .then(async ({ data, error }) => {
         if (cancelled) return
         if (error) throw error
@@ -244,7 +246,8 @@ export default function FichariosPage() {
         {/* Explorar */}
         {tab === 'explorar' && (
           <div className="flex flex-col gap-3">
-            <RecentFeed />
+            {/* Explorar mostra só o que o usuário marcou como público: perfis, fichários (inclusive Pokédex) e decks */}
+            <PublicPeople />
             <h2 className="text-sm font-bold text-gray-700 mt-4 dark:text-gray-300">Fichários públicos</h2>
             <div className="flex flex-col gap-2">
               <input
@@ -272,7 +275,9 @@ export default function FichariosPage() {
                 {exploring.map(f => (
                   <li key={f.id} className="flex items-center gap-3 superficie-vidro rounded-2xl shadow-sm border border-white/90 px-4 py-3 backdrop-blur-md dark:border-white/10">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-gray-800 dark:text-gray-200 truncate">{f.name === EXCESSO ? '🔁 Excesso de cartas' : f.name}</p>
+                      <p className="font-semibold text-gray-800 dark:text-gray-200 truncate">
+                        {f.name === EXCESSO ? '🔁 Excesso de cartas' : f.name === POKEDEX_EXTRA ? '📕 Pokédex' : f.name}
+                      </p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         por {f.profiles?.display_name ?? 'Usuário'} · {f.cols}×{f.rows}
                         {fichLikes.get(f.id) > 0 && <span className="text-pink-500 dark:text-pink-300"> · ♥ {fichLikes.get(f.id)}</span>}

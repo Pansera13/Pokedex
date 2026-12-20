@@ -2,6 +2,17 @@
 
 ## Agora
 
+**20/12/2026 · Explorar mostra tudo que é público** — Branch `fix/explorar-publicos`, criada a partir de `feat/simulador-mao` (`39a86b1`, já no GitHub). Sem commit.
+- **Causa:** o fichário público do amigo era a Pokédex dele, e o Explorar excluía a Pokédex de propósito. O `profiles!inner` também escondia o fichário quando o perfil do dono não podia ser lido.
+- **Correção no código:**
+  - a Pokédex pública entra no Explorar;
+  - o perfil do dono vem por left join;
+  - o Explorar mostra só o que o usuário marcou como público: perfis, fichários (inclusive Pokédex) e decks. O feed de cartas recentes e as listas de desejos saíram, a pedido do usuário;
+  - os decks passam de 12 para 50.
+- **Banco de produção:** perfil criado para as 2 contas que não tinham (`docs/sql/backfill_profiles.sql`, aprovado pelo usuário).
+- **Teste:** a consulta nova, rodada como visitante, mostra os 3 fichários públicos; a antiga não mostrava nenhum. Build e 104 testes passam.
+- **Falta:** deploy, para chegar ao site.
+
 **19/12/2026 · Simulador de mão inicial (PKX-18)** — Branch `feat/simulador-mao`, criada a partir de `feat/apis-externas` (`d1cd1a2`, já no GitHub). Sem commit e sem SQL.
 - **O que faz:** o botão "🎲 Comprar mão" no deck mostra 7 cartas com os Básicos destacados, mulligan automático com contagem, a chance exata de ter ao menos 1 Básico e "Comprar de novo".
 - **Revisão de React:** os achados foram corrigidos (foco preso na janela, erro com "tentar de novo", limite de mulligan, aviso falado a cada mão, retrato do deck ao abrir). Os 104 testes e o build passam. A TCGdex foi testada no navegador.
