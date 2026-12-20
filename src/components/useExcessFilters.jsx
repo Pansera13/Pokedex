@@ -1,44 +1,6 @@
 import { useMemo, useState } from 'react'
-import pokemonData from '../data/pokemon.json'
-import { normalizeName, pokemonIdFromCardName } from '../lib/pokemonNames'
+import { filterSlots } from '../lib/slotFilters'
 import FilterPanel from './FilterPanel'
-
-const pokemonById = new Map(pokemonData.map(p => [p.id, p]))
-
-function filterSlots(folhas, params, size) {
-  const min = Number(params.get('min'))
-  const max = Number(params.get('max'))
-  const region = params.get('region')
-  const name = normalizeName(params.get('name'))
-  const collection = params.get('collection')?.trim().toLowerCase()
-  const status = params.get('status')
-  const pages = []
-  let count = 0
-
-  folhas.forEach((folha, fi) => {
-    folha.slots.forEach((slot, idx) => {
-      if (!slot) return // parte coberta de um espaço mesclado
-      const occupied = !!(slot.occupied || slot.image_url)
-      if (status === 'registered' && !occupied) return
-      if (status === 'unregistered' && occupied) return
-      if (collection && (!occupied || !slot.collection?.toLowerCase().includes(collection))) return
-      if (name || region || params.has('min') || params.has('max')) {
-        if (!occupied) return
-        const pokemon = pokemonById.get(Number(slot.pokemon_id) || pokemonIdFromCardName(slot.notes))
-        if (name && !normalizeName(pokemon?.name ?? slot.notes).includes(name)) return
-        if (region && pokemon?.region !== region) return
-        if (params.has('min') && (!pokemon || pokemon.id < min)) return
-        if (params.has('max') && (!pokemon || pokemon.id > max)) return
-      }
-
-      // A grade de resultados é compacta. Todas as ações usam a posição real.
-      if (count % size === 0) pages.push({ slots: [] })
-      pages.at(-1).slots.push({ ...slot, colspan: 1, rowspan: 1, source: { fi, idx } })
-      count++
-    })
-  })
-  return { pages, count }
-}
 
 export function useExcessFilters(enabled, folhas, size, setCurrentPage) {
   const [params, setParams] = useState(() => new URLSearchParams())

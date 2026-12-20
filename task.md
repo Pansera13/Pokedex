@@ -2,6 +2,26 @@
 
 ## Agora
 
+**20/12/2026 · Filtros no link público** — Branch `feat/filtros-publicos`.
+- **O que faz:** os filtros (nome, número, região, coleção, com/sem carta) passam a valer em todo fichário público, inclusive a Pokédex, e não só no Excesso.
+- **Correção na Pokédex:** os espaços agora levam `pokemon_id` e `placeholder`. Assim, "com carta" não conta os Pokémon que faltam, e a busca por nome encontra o Pokémon.
+- **Organização:** a lógica saiu para `src/lib/slotFilters.js`, testada em `tests/slotFilters.test.js`.
+- **Verificação:** 108 testes passam. Sem login, na Pokédex pública, "pika" encontra 1 espaço e "Com carta" mostra 464, igual ao banco.
+
+**20/12/2026 · Publicado** — A `main` foi de `c07496a` para `c896f6b` por fast-forward, sem merge. A Vercel publicou em produção (`dpl_4hmmJaJ21KDB29t2ZJwM1ukmdxR7`, READY).
+- **O que entrou:**
+  - modo lote do scanner;
+  - duplicar com outro formato;
+  - fichário a partir de modelo;
+  - mover carta;
+  - legalidade do deck;
+  - PokéAPI e CardZ;
+  - simulador de mão;
+  - Explorar só com o que é público.
+- **SQL:** só o `backfill_profiles.sql`, já aplicado antes.
+- **Verificação:** o pacote publicado tem os textos das funções novas e não tem mais o feed. Build e 104 testes passaram no commit publicado.
+- **Ainda não foi testado logado em produção.**
+
 **20/12/2026 · Explorar mostra tudo que é público** — Branch `fix/explorar-publicos`, criada a partir de `feat/simulador-mao` (`39a86b1`, já no GitHub). Sem commit.
 - **Causa:** o fichário público do amigo era a Pokédex dele, e o Explorar excluía a Pokédex de propósito. O `profiles!inner` também escondia o fichário quando o perfil do dono não podia ser lido.
 - **Correção no código:**

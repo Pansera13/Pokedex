@@ -33,7 +33,9 @@ export async function loadBinderPages(fichario, viewerId) {
   for (let i = 0; i < pokemonData.length; i += size) {
     const slots = pokemonData.slice(i, i + size).map(pokemon => ({
       name: pokemon.name,
+      pokemon_id: pokemon.id, // usado pelos filtros (slotFilters.js)
       occupied: !!cards.data[pokemon.id],
+      placeholder: !cards.data[pokemon.id], // imagem de reserva: não conta como carta nos filtros
       image_url: cards.data[pokemon.id] || PLACEHOLDER_URL(pokemon.id),
       colspan: 1,
       rowspan: 1,

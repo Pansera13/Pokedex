@@ -619,7 +619,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const cols = fichario?.cols ?? 3
   const rows = fichario?.rows ?? 3
   const perView = isPC ? 2 : 1
-  const filters = useExcessFilters(isExcess, folhas, cols * rows, setCurrentPage)
+  // Filtros no Excesso e em todo fichário público (inclusive a Pokédex), para quem abre pelo link
+  const filters = useExcessFilters(isExcess || !!fichario?.is_public, folhas, cols * rows, setCurrentPage)
   const totalPages = Math.ceil(filters.pages.length / perView)
   const page = Math.min(Math.max(currentPage, 1), totalPages || 1)
   const firstFi = (page - 1) * perView
