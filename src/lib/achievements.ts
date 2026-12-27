@@ -1,13 +1,18 @@
 // Medalhas: calculadas na hora a partir das estatísticas (nada é gravado no banco).
-// Cada medalha: { id, group, icon, title, description, current, goal, done }
+import type { PokedexProgress } from './stats.ts'
+
+export type Medal = { id: string; group: string; icon: string; title: string; description: string; current: number; goal: number; done: boolean }
+export type SetProgress = { id: string; name: string; owned: number; total: number; done?: boolean }
+type MedalProps = Omit<Medal, 'current' | 'goal' | 'done'>
+
 const POKEDEX_STEPS = [10, 25, 50, 75, 100]
 const MONTH_STEPS = [10, 50, 100]
-const REGION_ICONS = { Kanto: '🔴', Johto: '🟡', Hoenn: '🟢', Sinnoh: '🔵', Unova: '⚫', Kalos: '🟣', Alola: '🌺', Galar: '🛡️', Paldea: '🍇' }
+const REGION_ICONS: Record<string, string> = { Kanto: '🔴', Johto: '🟡', Hoenn: '🟢', Sinnoh: '🔵', Unova: '⚫', Kalos: '🟣', Alola: '🌺', Galar: '🛡️', Paldea: '🍇' }
 
-const medal = (props, current, goal) => ({ ...props, current: Math.min(current, goal), goal, done: current >= goal })
+const medal = (props: MedalProps, current: number, goal: number): Medal => ({ ...props, current: Math.min(current, goal), goal, done: current >= goal })
 
 // pokedex: pokedexProgress(); bestMonth: cardsPerMonth().best; sets: setProgress()
-export function buildAchievements({ pokedex, bestMonth, sets }) {
+export function buildAchievements({ pokedex, bestMonth, sets }: { pokedex: PokedexProgress; bestMonth: number; sets: SetProgress[] }): Medal[] {
   const pokedexMedals = POKEDEX_STEPS.map(step => medal({
     id: `pokedex-${step}`, group: 'Pokédex', icon: step === 100 ? '👑' : '📖',
     title: step === 100 ? 'Pokédex completa' : `${step}% da Pokédex`,

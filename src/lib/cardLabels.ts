@@ -1,5 +1,7 @@
+export type Option = { value: string; label: string }
+
 // Opções de idioma e raridade das cartas (formulários, fichários e estatísticas)
-export const LANGUAGES = [
+export const LANGUAGES: Option[] = [
   { value: 'JA', label: 'Japonês' },
   { value: 'PT_BR', label: 'PT-BR' },
   { value: 'KO', label: 'Coreano' },
@@ -7,7 +9,7 @@ export const LANGUAGES = [
   { value: 'OTHER', label: 'Outro' },
 ]
 
-export const RARITIES = [
+export const RARITIES: Option[] = [
   { value: 'COMMON', label: 'Comum' },
   { value: 'UNCOMMON', label: 'Incomum' },
   { value: 'RARE', label: 'Rara' },

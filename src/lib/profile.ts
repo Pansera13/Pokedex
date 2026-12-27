@@ -1,10 +1,31 @@
-import { supabase } from './supabase'
-import { INTERNAL_LABELS, isInternalName, EXCESSO } from './ficharios'
+import { supabase } from './supabase.ts'
+import { INTERNAL_LABELS, isInternalName, EXCESSO } from './ficharios.ts'
 
 const AVATAR_TTL = 60 * 60 * 24 * 7
 
+export type ProfileSettings = { id: string; is_public: boolean }
+export type PublicProfile = {
+  name: string | null
+  avatarUrl: string | null
+  decks: PublicDeck[]
+  ficharios: { id: string; name: string }[]
+  wishlistPublic: boolean
+}
+export type PublicDeck = {
+  id: string
+  name: string
+  is_public: boolean
+  cover_card_id: string | null
+  cover_image_url: string | null
+  created_at: string
+  deck_cards: {
+    id: string; name: string; image_url: string | null; category: string | null; energy_type: string | null
+    rarity: string | null; hp: number | null; quantity: number; created_at: string
+  }[]
+}
+
 // Visibilidade do perfil. O dono ganha a linha na 1ª visita (privado); para os outros, null = perfil privado
-export async function getProfileSettings(userId, isOwner) {
+export async function getProfileSettings(userId: string, isOwner: boolean): Promise<{ settings?: ProfileSettings | null; error?: string }> {
   if (isOwner) {
     const { error } = await supabase.from('profile_settings').upsert({ id: userId }, { onConflict: 'id', ignoreDuplicates: true })
     if (error) return { error: error.message }
@@ -15,7 +36,7 @@ export async function getProfileSettings(userId, isOwner) {
 
 // Nome, foto, decks e fichários públicos e se a lista de desejos é pública.
 // As regras do banco só entregam isso a visitantes quando o perfil é público.
-export async function loadPublicProfile(userId) {
+export async function loadPublicProfile(userId: string): Promise<{ profile?: PublicProfile; error?: string }> {
   const [profileRes, decksRes, fichRes, wishRes] = await Promise.all([
     supabase.from('profiles').select('display_name, avatar_url').eq('id', userId).maybeSingle(),
     supabase.from('decks')
@@ -27,7 +48,7 @@ export async function loadPublicProfile(userId) {
   const error = profileRes.error ?? decksRes.error ?? fichRes.error ?? wishRes.error
   if (error) return { error: error.message }
 
-  let avatarUrl = null
+  let avatarUrl: string | null = null
   if (profileRes.data?.avatar_url) {
     const { data } = await supabase.storage.from('avatars').createSignedUrl(profileRes.data.avatar_url, AVATAR_TTL)
     avatarUrl = data?.signedUrl ?? null

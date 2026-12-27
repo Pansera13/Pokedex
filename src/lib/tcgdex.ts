@@ -1,16 +1,69 @@
-import { pokemonIdFromCardName } from './pokemonNames'
+import { pokemonIdFromCardName } from './pokemonNames.ts'
 
 // Base de cartas TCGdex (gratuita, sem chave): https://tcgdex.dev
 const API = 'https://api.tcgdex.net/v2'
 
-const stripZeros = n => String(n ?? '').trim().replace(/^0+(?=\d)/, '').toLowerCase()
+// ── Respostas da API (só os campos usados; a resposta não é confiável, por isso tudo opcional) ──
+type ApiCardBrief = { id: string; localId: string; name: string; image?: string | null }
+type ApiCardCount = { official?: number; total?: number }
+type ApiSetBrief = { id: string; name: string; logo?: string | null; cardCount?: ApiCardCount }
+type ApiSet = ApiSetBrief & {
+  cards?: ApiCardBrief[]
+  serie?: { name?: string }
+  releaseDate?: string
+  abbreviation?: { official?: string }
+}
+type ApiAttack = { name?: string; cost?: string[]; damage?: string | number; effect?: string }
+type ApiCard = ApiCardBrief & {
+  category?: string
+  dexId?: number[]
+  rarity?: string
+  energyType?: string
+  hp?: number | string
+  set?: { name?: string }
+  legal?: { standard?: boolean; expanded?: boolean } | null
+  abilities?: { name?: string; effect?: string }[]
+  attacks?: ApiAttack[]
+}
+
+// Carta encontrada na busca (pt + en juntas)
+export type CardResult = {
+  id: string
+  localId: string
+  total: number | null
+  name: string
+  englishName: string | null
+  setName: string
+  image: string | null
+  lang: string
+}
+// Carta escolhida no formato do CardForm / decks
+export type CardDetails = {
+  pokemonId: number | null
+  image_url: string | null
+  collection: string | null
+  rarity: string | null
+  language: string
+  name: string | null
+  category: string | null
+  energyType: string | null
+  hp: number | null
+  tcgdexId: string
+  localId: string
+  setName: string | null
+  notes: string
+}
+export type CardInput = { id: string; localId: string; lang: string; name?: string | null; image?: string | null; setName?: string | null; total?: number | null }
+
+const stripZeros = (n: unknown) => String(n ?? '').trim().replace(/^0+(?=\d)/, '').toLowerCase()
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 // Tenta de novo em falhas de rede passageiras (celular voltando do segundo plano, troca de Wi-Fi/4G)
 // strict: falha do servidor (5xx/429) vira erro em vez de null, para não confundir com "não existe" (404)
-async function get(path, retries = 2, strict = false) {
+async function get<T>(path: string, retries = 2, strict = false): Promise<T | null> {
   try {
     const res = await fetch(`${API}${path}`)
-    if (res.ok) return res.json()
+    if (res.ok) return res.json() as Promise<T>
     if (res.status < 500 && res.status !== 429) return null
   } catch (err) {
     if (retries === 0) throw err
@@ -19,14 +72,14 @@ async function get(path, retries = 2, strict = false) {
     if (strict) throw new Error('A TCGdex não respondeu. Tente de novo em instantes.')
     return null
   }
-  await new Promise(r => setTimeout(r, 600))
-  return get(path, retries - 1, strict)
+  await sleep(600)
+  return get<T>(path, retries - 1, strict)
 }
 
-const setsCache = {}
-function getSets(lang) {
+const setsCache: Record<string, Promise<Map<string, ApiSetBrief>>> = {}
+function getSets(lang: string): Promise<Map<string, ApiSetBrief>> {
   // Uma falha não pode ficar guardada no cache: senão todas as buscas seguintes dão erro até recarregar a página
-  setsCache[lang] ??= get(`/${lang}/sets`)
+  setsCache[lang] ??= get<ApiSetBrief[]>(`/${lang}/sets`)
     .then(sets => {
       if (!sets) throw new Error('sets indisponíveis')
       return new Map(sets.map(s => [s.id, s]))
@@ -36,30 +89,30 @@ function getSets(lang) {
 }
 
 // "019/114" → { number: '19', total: 114 } · "019" → { number: '19', total: null }
-export function parseCardNumber(text) {
+export function parseCardNumber(text: string): { number: string; total: number | null } | null {
   const match = String(text).match(/^\s*(\d+)\s*(?:\/\s*(\d*)\s*)?$/)
   if (!match) return null
   return { number: stripZeros(match[1]), total: match[2] ? parseInt(match[2], 10) : null }
 }
 
-const setIdOf = card => card.id.slice(0, card.id.length - card.localId.length - 1)
+const setIdOf = (card: ApiCardBrief) => card.id.slice(0, card.id.length - card.localId.length - 1)
 
 // Cartas com aquele número (ex: 019/xxx). Sem o total, também traz as coleções que têm aquele total (xxx/019)
-export async function findCardsByNumber({ number, total }) {
+export async function findCardsByNumber({ number, total }: { number: string; total: number | null }): Promise<CardResult[]> {
   const [ptSets, enSets] = await Promise.all([getSets('pt'), getSets('en')])
 
   // A busca da TCGdex por número é "contém" (19 traz 119, 190...), então filtramos aqui
   const [ptCards, enCards] = await Promise.all([
-    get(`/pt/cards?localId=${number}`),
-    get(`/en/cards?localId=${number}`),
+    get<ApiCardBrief[]>(`/pt/cards?localId=${number}`),
+    get<ApiCardBrief[]>(`/en/cards?localId=${number}`),
   ])
-  const byNumber = list => (list ?? []).filter(c => stripZeros(c.localId) === number)
+  const byNumber = (list: ApiCardBrief[] | null) => (list ?? []).filter(c => stripZeros(c.localId) === number)
 
   // Coleções cujo total é o número digitado (ex: 014/019)
-  let byTotal = { pt: [], en: [] }
+  let byTotal: { pt: ApiCardBrief[]; en: ApiCardBrief[] } = { pt: [], en: [] }
   if (total == null) {
     const setsWithTotal = [...enSets.values()].filter(s => String(s.cardCount?.official) === number)
-    const details = await Promise.all(setsWithTotal.flatMap(s => [get(`/pt/sets/${s.id}`), get(`/en/sets/${s.id}`)]))
+    const details = await Promise.all(setsWithTotal.flatMap(s => [get<ApiSet>(`/pt/sets/${s.id}`), get<ApiSet>(`/en/sets/${s.id}`)]))
     byTotal = {
       pt: details.filter((_, i) => i % 2 === 0).flatMap(d => d?.cards ?? []),
       en: details.filter((_, i) => i % 2 === 1).flatMap(d => d?.cards ?? []),
@@ -74,13 +127,13 @@ export async function findCardsByNumber({ number, total }) {
 
 // Cartas cujo nome contém o texto (em português ou inglês).
 // strict: falha da TCGdex vira erro (não "nenhuma carta"); englishOnly: só em inglês (importação do PTCGL)
-export async function findCardsByName(name, { strict = false, englishOnly = false } = {}) {
+export async function findCardsByName(name: string, { strict = false, englishOnly = false } = {}): Promise<CardResult[]> {
   const q = encodeURIComponent(name.trim())
   const [ptSets, enSets, ptCards, enCards] = await Promise.all([
-    englishOnly ? new Map() : getSets('pt'),
+    englishOnly ? new Map<string, ApiSetBrief>() : getSets('pt'),
     getSets('en'),
-    englishOnly ? [] : get(`/pt/cards?name=${q}`, 2, strict),
-    get(`/en/cards?name=${q}`, 2, strict),
+    englishOnly ? [] : get<ApiCardBrief[]>(`/pt/cards?name=${q}`, 2, strict),
+    get<ApiCardBrief[]>(`/en/cards?name=${q}`, 2, strict),
   ])
   const results = mergeLanguages({ pt: ptCards ?? [], en: enCards ?? [] }, ptSets, enSets)
 
@@ -88,19 +141,20 @@ export async function findCardsByName(name, { strict = false, englishOnly = fals
   const missing = results.filter(c => !c.englishName && /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/.test(c.id))
   if (missing.length > 0 && missing.length <= 40) {
     await Promise.all(missing.map(async c => {
-      c.englishName = (await get(`/en/cards/${encodeURIComponent(c.id)}`))?.name ?? null
+      c.englishName = (await get<ApiCard>(`/en/cards/${encodeURIComponent(c.id)}`))?.name ?? null
     }))
   }
   return results
 }
 
-function mergeLanguages(lists, ptSets, enSets) {
-  const merged = new Map()
-  for (const lang of ['pt', 'en']) {
+type Merged = { id: string; localId: string; setId: string; ptName?: string; enName?: string; ptImage?: string | null; enImage?: string | null }
+
+function mergeLanguages(lists: { pt: ApiCardBrief[]; en: ApiCardBrief[] }, ptSets: Map<string, ApiSetBrief>, enSets: Map<string, ApiSetBrief>): CardResult[] {
+  const merged = new Map<string, Merged>()
+  for (const lang of ['pt', 'en'] as const) {
     for (const card of lists[lang]) {
       const entry = merged.get(card.id) ?? { id: card.id, localId: card.localId, setId: setIdOf(card) }
-      entry[`${lang}Name`] = card.name
-      entry[`${lang}Image`] = card.image
+      if (lang === 'pt') { entry.ptName = card.name; entry.ptImage = card.image } else { entry.enName = card.name; entry.enImage = card.image }
       merged.set(card.id, entry)
     }
   }
@@ -112,7 +166,7 @@ function mergeLanguages(lists, ptSets, enSets) {
         id: c.id,
         localId: c.localId,
         total: set?.cardCount?.official ?? null,
-        name: c.ptName ?? c.enName,
+        name: (c.ptName ?? c.enName) as string,
         englishName: c.enName ?? null,
         setName: set?.name ?? c.setId,
         image: c.ptImage ?? c.enImage ?? null,
@@ -122,7 +176,7 @@ function mergeLanguages(lists, ptSets, enSets) {
     .sort((a, b) => a.name.localeCompare(b.name) || a.setName.localeCompare(b.setName))
 }
 
-const RARITY_RULES = [
+const RARITY_RULES: [RegExp, string][] = [
   [/secret|hyper|special illustration|gold|secreta|hiper|ilustração especial/i, 'SECRET_RARE'],
   [/ultra|double|illustration|ace|shiny|radiant|amazing|ilustração|dupla|brilhante/i, 'ULTRA_RARE'],
   [/holo/i, 'HOLO_RARE'],
@@ -131,7 +185,7 @@ const RARITY_RULES = [
   [/rare|rara/i, 'RARE'],
 ]
 
-function mapRarity(rarity) {
+function mapRarity(rarity: string | null | undefined): string | null {
   if (!rarity) return null
   return RARITY_RULES.find(([re]) => re.test(rarity))?.[1] ?? null
 }
@@ -146,27 +200,28 @@ export const VARIANT_LANGS = [
   { lang: 'es', label: 'ES',   flag: '🇪🇸' },
   { lang: 'it', label: 'IT',   flag: '🇮🇹' },
 ]
+export type CardVariant<C> = { lang: string; label: string; flag: string; card: C & { lang: string; image: string | null | undefined } }
 
 // Retorna todas as versões de idioma disponíveis para uma carta
-export async function fetchCardVariants(card) {
+export async function fetchCardVariants<C extends { id: string; image?: string | null }>(card: C): Promise<CardVariant<C>[]> {
   const results = await Promise.allSettled(
     VARIANT_LANGS.map(async ({ lang, label, flag }) => {
-      const data = await get(`/${lang}/cards/${encodeURIComponent(card.id)}`)
+      const data = await get<ApiCard>(`/${lang}/cards/${encodeURIComponent(card.id)}`)
       if (!data) return null
       return { lang, label, flag, card: { ...card, lang, image: data.image ?? card.image } }
     })
   )
-  return results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value)
+  return results.flatMap(r => (r.status === 'fulfilled' && r.value ? [r.value] : []))
 }
 
 // Idioma da TCGdex → valor do campo "Idioma" do CardForm (fr, de, es, it… viram "Outro")
-const LANG_MAP = { pt: 'PT_BR', en: 'EN', ja: 'JA', ko: 'KO' }
+const LANG_MAP: Record<string, string> = { pt: 'PT_BR', en: 'EN', ja: 'JA', ko: 'KO' }
 
 // Detalhes da carta escolhida no formato do CardForm
-export async function getCardDetails(card) {
+export async function getCardDetails(card: CardInput): Promise<CardDetails> {
   const [detail, english] = await Promise.all([
-    get(`/${card.lang}/cards/${encodeURIComponent(card.id)}`),
-    card.lang === 'en' ? null : get(`/en/cards/${encodeURIComponent(card.id)}`),
+    get<ApiCard>(`/${card.lang}/cards/${encodeURIComponent(card.id)}`),
+    card.lang === 'en' ? null : get<ApiCard>(`/en/cards/${encodeURIComponent(card.id)}`),
   ])
   const info = detail ?? english
   const category = english?.category ?? info?.category ?? null // Pokemon | Trainer | Energy
@@ -177,7 +232,7 @@ export async function getCardDetails(card) {
   return {
     pokemonId,
     image_url: isTcgdexAsset(card.image) ? `${card.image}/high.webp` : null,
-    collection: info?.set?.name ?? card.setName,
+    collection: info?.set?.name ?? card.setName ?? null,
     rarity: mapRarity(english?.rarity ?? info?.rarity),
     language: LANG_MAP[card.lang] ?? 'OTHER',
     // Usados pelos decks: separar Pokémon/Treinador/Energia e escolher a capa
@@ -195,29 +250,43 @@ export async function getCardDetails(card) {
 // ── Modo coleção por set (/sets) ─────────────────────────────────────────────
 
 // Só imagens do próprio servidor da TCGdex (a resposta da API não é confiável para src)
-const isTcgdexAsset = url => typeof url === 'string' && url.startsWith('https://assets.tcgdex.net/')
-const assetUrl = (base, ext) => (isTcgdexAsset(base) ? `${base}.${ext}` : null)
+const isTcgdexAsset = (url: unknown): url is string => typeof url === 'string' && url.startsWith('https://assets.tcgdex.net/')
+const assetUrl = (base: unknown, ext: string) => (isTcgdexAsset(base) ? `${base}.${ext}` : null)
 // Mesmo formato aceito em lib/sets.js (splitTcgdexId)
 const VALID_SET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$/
 
-// Todos os sets (nome em português quando houver), mais novos primeiro: [{ id, name, englishName, logo, official, total }]
-// Total do set igual na lista e no detalhe: o maior entre o total e o oficial informados
-const setTotal = counts => Math.max(counts?.total ?? 0, counts?.official ?? 0)
+export type SetSummary = { id: string; name: string; englishName: string | null; logo: string | null; official: number; total: number }
+export type SetCard = { id: string; localId: string; name: string; image: string | null; image_url: string | null }
+export type SetWithCards = {
+  id: string
+  name: string
+  logo: string | null
+  serie: string | null
+  releaseDate: string | null
+  official: number
+  total: number
+  partial: boolean
+  cards: SetCard[]
+}
 
-export async function listSets() {
+// Total do set igual na lista e no detalhe: o maior entre o total e o oficial informados
+const setTotal = (counts: ApiCardCount | undefined) => Math.max(counts?.total ?? 0, counts?.official ?? 0)
+
+// Todos os sets (nome em português quando houver), mais novos primeiro
+export async function listSets(): Promise<SetSummary[]> {
   // Um idioma fora do ar não derruba a lista: usa o que respondeu
   const [ptRes, enRes] = await Promise.allSettled([getSets('pt'), getSets('en')])
   if (ptRes.status === 'rejected' && enRes.status === 'rejected') throw enRes.reason
-  const ptSets = ptRes.status === 'fulfilled' ? ptRes.value : new Map()
-  const enSets = enRes.status === 'fulfilled' ? enRes.value : new Map()
+  const ptSets = ptRes.status === 'fulfilled' ? ptRes.value : new Map<string, ApiSetBrief>()
+  const enSets = enRes.status === 'fulfilled' ? enRes.value : new Map<string, ApiSetBrief>()
   const ids = [...enSets.keys(), ...[...ptSets.keys()].filter(id => !enSets.has(id))]
   return ids.map(id => {
     const pt = ptSets.get(id)
     const en = enSets.get(id)
-    const counts = (en ?? pt).cardCount ?? {}
+    const counts = (en ?? pt)?.cardCount ?? {}
     return {
       id,
-      name: pt?.name ?? en.name,
+      name: (pt?.name ?? en?.name) as string,
       englishName: en?.name ?? null, // busca por "Base Set" acha "Coleção Básica"
       logo: assetUrl(pt?.logo ?? en?.logo, 'webp'),
       official: counts.official ?? 0,
@@ -227,19 +296,19 @@ export async function listSets() {
 }
 
 // Set com todas as cartas (pt + en juntas; imagem em português quando existir). null = set desconhecido
-export async function getSetCards(setId) {
+export async function getSetCards(setId: unknown): Promise<SetWithCards | null> {
   if (typeof setId !== 'string' || !VALID_SET_ID.test(setId) || setId.includes('..')) return null
   const path = `/sets/${encodeURIComponent(setId)}`
-  const [ptRes, enRes] = await Promise.allSettled([get(`/pt${path}`, 2, true), get(`/en${path}`, 2, true)])
+  const [ptRes, enRes] = await Promise.allSettled([get<ApiSet>(`/pt${path}`, 2, true), get<ApiSet>(`/en${path}`, 2, true)])
   // Os dois idiomas falharam: erro (com "tentar de novo"), não "set não encontrado"
   if (ptRes.status === 'rejected' && enRes.status === 'rejected') throw enRes.reason
   // Só aceita a resposta do set pedido, com lista de cartas
-  const valid = r => (r.status === 'fulfilled' && r.value?.id === setId && Array.isArray(r.value.cards) ? r.value : null)
+  const valid = (r: PromiseSettledResult<ApiSet | null>) => (r.status === 'fulfilled' && r.value?.id === setId && Array.isArray(r.value.cards) ? r.value : null)
   const pt = valid(ptRes)
   const en = valid(enRes)
   const info = en ?? pt
   if (!info) return null
-  const cards = new Map()
+  const cards = new Map<string, Omit<SetCard, 'image_url'>>()
   for (const c of en?.cards ?? []) cards.set(c.id, { id: c.id, localId: c.localId, name: c.name, image: c.image ?? null })
   for (const c of pt?.cards ?? []) {
     const prev = cards.get(c.id)
@@ -248,9 +317,9 @@ export async function getSetCards(setId) {
   const counts = info.cardCount ?? {}
   return {
     id: setId,
-    name: pt?.name ?? en.name,
+    name: pt?.name ?? info.name,
     logo: assetUrl(pt?.logo ?? en?.logo, 'webp'),
-    serie: (pt ?? en).serie?.name ?? null,
+    serie: (pt ?? en)?.serie?.name ?? null,
     releaseDate: info.releaseDate ?? null,
     official: counts.official ?? 0,
     total: setTotal(counts),
@@ -262,35 +331,42 @@ export async function getSetCards(setId) {
 // ── Listas do Pokémon TCG Live (importar / exportar deck) ────────────────────
 
 // Siglas de promo do PTCGL que a TCGdex registra com outro nome
-const PTCGL_PROMO_CODES = { 'PR-SV': 'SVP', 'PR-SW': 'SWSHP', 'PR-SM': 'SMP', 'PR-XY': 'XYP', 'PR-BLW': 'BWP', 'PR-HS': 'HGSSP', 'PR-DPP': 'DPP' }
-const TCGDEX_TO_PTCGL = Object.fromEntries(Object.entries(PTCGL_PROMO_CODES).map(([ptcgl, tcgdex]) => [tcgdex, ptcgl]))
+const PTCGL_PROMO_CODES: Record<string, string> = { 'PR-SV': 'SVP', 'PR-SW': 'SWSHP', 'PR-SM': 'SMP', 'PR-XY': 'XYP', 'PR-BLW': 'BWP', 'PR-HS': 'HGSSP', 'PR-DPP': 'DPP' }
+const TCGDEX_TO_PTCGL: Record<string, string> = Object.fromEntries(Object.entries(PTCGL_PROMO_CODES).map(([ptcgl, tcgdex]) => [tcgdex, ptcgl]))
 const SET_CODE = /^[A-Z][A-Z0-9]{1,5}(-[A-Z0-9]{1,4})?$/
 
 // Uma consulta por sigla/set/carta durante a sessão; falha não fica guardada (tenta de novo na próxima vez)
-function cached(map, key, load) {
-  if (!map.has(key)) map.set(key, load().catch(err => { map.delete(key); throw err }))
-  return map.get(key)
+function cached<T>(map: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
+  let value = map.get(key)
+  if (!value) {
+    value = load().catch(err => { map.delete(key); throw err })
+    map.set(key, value)
+  }
+  return value
 }
 
 // Sigla oficial (SVI, PAL, MEW, PR-SV…) → id do set na TCGdex (sv01…) ou null se não existir
-const setByCode = new Map()
-export function findSetByCode(code) {
+const setByCode = new Map<string, Promise<string | null>>()
+export function findSetByCode(code: string | null | undefined): Promise<string | null> {
   const ptcgl = String(code ?? '').toUpperCase()
   if (!SET_CODE.test(ptcgl)) return Promise.resolve(null)
   const official = PTCGL_PROMO_CODES[ptcgl] ?? ptcgl
   return cached(setByCode, official, async () => {
-    const list = await get(`/en/sets?abbreviation.official=eq:${encodeURIComponent(official)}`, 2, true)
+    const list = await get<ApiSetBrief[]>(`/en/sets?abbreviation.official=eq:${encodeURIComponent(official)}`, 2, true)
     const id = Array.isArray(list) ? list[0]?.id : null
     return typeof id === 'string' && VALID_SET_ID.test(id) ? id : null
   })
 }
 
-// Set em inglês (como no PTCGL): { id, name, code, cards: [{ id, localId, name, image }] } ou null
-const englishSets = new Map()
-function getEnglishSet(setId) {
+export type EnglishSetCard = { id: string; localId: string; name: string; image: string | null }
+type EnglishSet = { id: string; name: string; code: string | null; cards: EnglishSetCard[] }
+
+// Set em inglês (como no PTCGL) ou null
+const englishSets = new Map<string, Promise<EnglishSet | null>>()
+function getEnglishSet(setId: unknown): Promise<EnglishSet | null> {
   if (typeof setId !== 'string' || !VALID_SET_ID.test(setId) || setId.includes('..')) return Promise.resolve(null)
   return cached(englishSets, setId, async () => {
-    const d = await get(`/en/sets/${encodeURIComponent(setId)}`, 2, true)
+    const d = await get<ApiSet>(`/en/sets/${encodeURIComponent(setId)}`, 2, true)
     if (d?.id !== setId || !Array.isArray(d.cards)) return null
     return {
       id: setId,
@@ -301,63 +377,73 @@ function getEnglishSet(setId) {
   })
 }
 
-export async function getSetCardList(setId) {
+export async function getSetCardList(setId: string): Promise<EnglishSetCard[]> {
   return (await getEnglishSet(setId))?.cards ?? []
 }
 
 // Sigla que o PTCGL usa para o set (sv01 → SVI, svp → PR-SV) ou null
-export async function setCodeOf(setId) {
+export async function setCodeOf(setId: string): Promise<string | null> {
   const code = (await getEnglishSet(setId))?.code
   return code ? (TCGDEX_TO_PTCGL[code] ?? code) : null
 }
 
+const CARD_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/
+
 // Carta em inglês (nome que o PTCGL reconhece, tipo, imagem) ou null
-const englishCards = new Map()
-export function getEnglishCard(cardId) {
-  if (typeof cardId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/.test(cardId)) return Promise.resolve(null)
-  return cached(englishCards, cardId, () => get(`/en/cards/${encodeURIComponent(cardId)}`, 2, true).then(d => (d?.id === cardId ? d : null)))
+const englishCards = new Map<string, Promise<ApiCard | null>>()
+export function getEnglishCard(cardId: unknown): Promise<ApiCard | null> {
+  if (typeof cardId !== 'string' || !CARD_ID.test(cardId)) return Promise.resolve(null)
+  return cached(englishCards, cardId, () => get<ApiCard>(`/en/cards/${encodeURIComponent(cardId)}`, 2, true).then(d => (d?.id === cardId ? d : null)))
 }
 
 // Nome da carta (em português; se não houver, em inglês) para quem só tem o id, ex.: espaços do Excesso cadastrados em lote
-const cardNames = new Map()
-export function getCardName(cardId) {
-  if (typeof cardId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/.test(cardId)) return Promise.resolve(null)
+const cardNames = new Map<string, Promise<string | null>>()
+export function getCardName(cardId: unknown): Promise<string | null> {
+  if (typeof cardId !== 'string' || !CARD_ID.test(cardId)) return Promise.resolve(null)
   const path = `/cards/${encodeURIComponent(cardId)}`
   return cached(cardNames, cardId, async () => {
-    const valid = d => (d?.id === cardId && typeof d.name === 'string' ? d.name.slice(0, 120) : null)
-    return valid(await get(`/pt${path}`)) ?? valid(await get(`/en${path}`))
+    const valid = (d: ApiCard | null) => (d?.id === cardId && typeof d.name === 'string' ? d.name.slice(0, 120) : null)
+    return valid(await get<ApiCard>(`/pt${path}`)) ?? valid(await get<ApiCard>(`/en${path}`))
   })
 }
 
 // ── Legalidade em Standard / Expanded (decks) ────────────────────────────────
 
-const CARD_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}-[A-Za-z0-9]{1,8}$/
+export type TcgdexLegality = {
+  standard: boolean
+  expanded: boolean
+  name: string | null
+  category: string | null
+  hp: number | null
+  gameText: string | null
+}
+
 const MAX_REPRINT_CANDIDATES = 40
-const legalities = new Map()
-const legalReprints = new Map()
+const legalities = new Map<string, Promise<TcgdexLegality | null>>()
+const legalReprints = new Map<string, Promise<string | null>>()
 
 // "Texto de jogo" de um Pokémon (HP, habilidades e ataques): reimpressão só vale com o mesmo texto.
 // Ignora acento, aspas curvas, pontuação e espaços (mudam entre impressões sem mudar a regra).
-const clean = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const clean = (s: unknown) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   .replace(/[‘’“”'"]/g, '').replace(/[^\p{L}\p{N}+×x-]+/gu, ' ').trim()
-function gameText(d) {
+function gameText(d: ApiCard): string | null {
   if (d.category !== 'Pokemon') return null
   const abilities = (d.abilities ?? []).map(a => [clean(a.name), clean(a.effect)])
   const attacks = (d.attacks ?? []).map(a => [clean(a.name), [...(a.cost ?? [])].sort().join(','), clean(a.damage), clean(a.effect)])
   return JSON.stringify([d.hp ?? null, abilities, attacks])
 }
 
-// Campo `legal` da impressão: { standard, expanded, name (em inglês), category, gameText } ou null (desconhecida)
-export function getCardLegality(cardId) {
+// Campo `legal` da impressão ou null (desconhecida)
+export function getCardLegality(cardId: unknown): Promise<TcgdexLegality | null> {
   if (typeof cardId !== 'string' || !CARD_ID.test(cardId)) return Promise.resolve(null)
   return cached(legalities, cardId, async () => {
-    const d = await get(`/en/cards/${encodeURIComponent(cardId)}`, 2, true)
+    const d = await get<ApiCard>(`/en/cards/${encodeURIComponent(cardId)}`, 2, true)
     // Sem o campo `legal`, não dá para dizer: "não verificada" (null), não "ilegal"
     if (d?.id !== cardId || typeof d.legal !== 'object' || d.legal === null) return null
     return {
       standard: d.legal.standard === true, expanded: d.legal.expanded === true,
       name: typeof d.name === 'string' ? d.name : null, category: d.category ?? null,
-      hp: Number.isInteger(d.hp) ? d.hp : null, gameText: gameText(d),
+      hp: Number.isInteger(d.hp) ? d.hp as number : null, gameText: gameText(d),
     }
   })
 }
@@ -365,12 +451,12 @@ export function getCardLegality(cardId) {
 // Outra impressão legal no formato com o mesmo nome (em inglês): id ou null.
 // Pokémon (gameText) precisa também do mesmo HP, habilidades e ataques (regra oficial das reimpressões).
 // hp (Pokémon) já filtra na busca, para conferir menos candidatas.
-export function findLegalReprint(name, format, text = null, hp = null) {
-  if (typeof name !== 'string' || !name.trim() || !['standard', 'expanded'].includes(format)) return Promise.resolve(null)
+export function findLegalReprint(name: unknown, format: string, text: string | null = null, hp: number | null = null): Promise<string | null> {
+  if (typeof name !== 'string' || !name.trim() || (format !== 'standard' && format !== 'expanded')) return Promise.resolve(null)
   return cached(legalReprints, `${format}|${name}|${hp ?? ''}|${text ?? ''}`, async () => {
     const hpFilter = text && Number.isInteger(hp) ? `&hp=eq:${hp}` : ''
-    const list = await get(`/en/cards?name=eq:${encodeURIComponent(name)}&legal.${format}=true${hpFilter}`, 2, true)
-    const ids = (Array.isArray(list) ? list : []).map(c => c?.id).filter(id => typeof id === 'string' && CARD_ID.test(id))
+    const list = await get<ApiCardBrief[]>(`/en/cards?name=eq:${encodeURIComponent(name)}&legal.${format}=true${hpFilter}`, 2, true)
+    const ids = (Array.isArray(list) ? list : []).map(c => c?.id).filter((id): id is string => typeof id === 'string' && CARD_ID.test(id))
     if (!text) return ids[0] ?? null
     for (const id of ids.slice(0, MAX_REPRINT_CANDIDATES)) {
       const info = await getCardLegality(id)

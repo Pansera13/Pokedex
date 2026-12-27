@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evolutionStages, speciesFacts } from '../src/lib/pokeapi.js'
-import { matchCardzHit } from '../src/lib/cardz.js'
+import { evolutionStages, speciesFacts } from '../src/lib/pokeapi.ts'
+import { matchCardzHit } from '../src/lib/cardz.ts'
 
 const node = (name, id, evolves_to = []) => ({ species: { name, url: `https://pokeapi.co/api/v2/pokemon-species/${id}/` }, evolves_to })
 

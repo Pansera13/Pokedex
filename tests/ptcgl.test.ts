@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parsePtcglList, formatPtcglList, sameNumber, expandEnergyName, PTCGL_MAX_LINES, groupPtcglLines, namesMatch } from '../src/lib/ptcgl.js'
+import { parsePtcglList, formatPtcglList, sameNumber, expandEnergyName, PTCGL_MAX_LINES, groupPtcglLines, namesMatch } from '../src/lib/ptcgl.ts'
 
 const LIST = `Pokémon: 7
 4 Pikachu ex SVI 57
