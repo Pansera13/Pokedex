@@ -16,11 +16,12 @@ type ApiSet = ApiSetBrief & {
 type ApiAttack = { name?: string; cost?: string[]; damage?: string | number; effect?: string }
 type ApiCard = ApiCardBrief & {
   category?: string
+  stage?: string // Basic | Stage1 | Stage2 (Pokémon)
   dexId?: number[]
   rarity?: string
   energyType?: string
   hp?: number | string
-  set?: { name?: string }
+  set?: { name?: string; cardCount?: ApiCardCount }
   legal?: { standard?: boolean; expanded?: boolean } | null
   abilities?: { name?: string; effect?: string }[]
   attacks?: ApiAttack[]

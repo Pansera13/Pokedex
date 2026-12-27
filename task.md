@@ -2,6 +2,46 @@
 
 ## Agora
 
+**27/12/2026 · Migração TypeScript + Python, parte 5 de ~6** — Branch `refactor/typescript-python`, sobre a parte 4 (`866ea7b`). Sem commit.
+- **Convertidos:** as 19 páginas, `App` e `main` viraram `.tsx`. `src` agora é 100% TypeScript, e `allowJs` foi desligado: um `.js`/`.jsx` novo em `src` não é mais aceito.
+- **Scripts:** `npm test` só roda `.test.ts`; `index.html` aponta para `main.tsx`.
+- **Volume:** 943 apontamentos resolvidos, tipando só o que o `tsc` apontou.
+- **Novidades:**
+  - `useSession()` (AuthContext), para as telas dentro do AuthGuard, onde a sessão sempre existe;
+  - `StoredTradeCard` (offer/request das trocas);
+  - `UserSettings` com `pc`/`mobile`;
+  - `CardFormData` = colunas de `cards`.
+- **Correções:**
+  - `main` importava `App.jsx`/`AuthContext.jsx` com extensão; o Vite resolvia `.jsx` → `.tsx` sozinho, e agora o import é sem extensão;
+  - `PersonRow` das Trocas: mantido o `want` opcional, porque um padrão `[]` mostraria "Quer… Nada" na busca.
+- **Verificação:**
+  - typecheck limpo, 108 testes passando e build passando;
+  - no navegador, sem login: login, `/` → `/login`, deck (legalidade e valor R$ 73,47), Pokédex (PC), Excesso (celular, R$ 49,70), lista de desejos e perfil ("Medalhas 17 de 135"), sem erros no console.
+- **Próximo:**
+  - parte 6: scripts em Python;
+  - atualizar CLAUDE.md, AGENTS.md e docs/CODEMAPS ("JavaScript puro" → TypeScript);
+  - revisão final e teste logado.
+
+**27/12/2026 · Migração TypeScript + Python, parte 4 de ~6** — Branch `refactor/typescript-python`, sobre a parte 3 (`c15cc44`).
+- **Convertidos:** os 40 componentes viraram `.tsx`. `src/components` agora é 100% TypeScript.
+- **Como foi feito:** renomear e tipar só o que o `tsc` apontou (props, estados, refs e eventos), sem reescrever. Foram 712 apontamentos, todos resolvidos.
+- **Tipos novos:** `QueueItem` (ScanQueue), `PokedexCardRow` (CardList), `DeckboxCard`, `PhysicalCardState`, `BinderTemplate` e `ReviewItem` (DeckImportDialog).
+- **Libs ganharam campos que já existiam nos dados:** `ApiCard.stage`/`set.cardCount` (tcgdex), `SourceItem.where/pageNumber/slotNumber` e `TradeCard.match` com `'search'`.
+- **Ajustes de comportamento** (só em casos que antes quebravam ou davam valor sem sentido):
+  - `cardThumb` sem imagem devolve `undefined` em vez de `null`/`''`; o `<img>` fica sem src do mesmo jeito.
+  - `ExportMenu` sem usuário dá erro claro.
+  - `prepareFrame` sem canvas 2D não quebra; o OCR cai no campo manual.
+- **Verificação:**
+  - typecheck limpo, 108 testes passando e build passando;
+  - no navegador, sem login:
+    - deck público: legalidade, "Comprar mão" (77,8%, "Mão 2" ao comprar de novo, Esc fecha) e comentários;
+    - Pokédex pública: filtros "pika" → 1 espaço e "Com carta" → 464;
+    - perfil público: "Medalhas (17 de 135)" e "Pokédex completa".
+  - Lição: o servidor do Vite aberto antes da renomeação guardou os caminhos `.jsx` e mostrou tela em branco. Reiniciar resolveu, e o build já estava ok.
+- **Próximo:**
+  - parte 5: as 19 páginas, `App` e `main` (`.jsx` → `.tsx`), depois desligar `allowJs`;
+  - parte 6: os scripts em Python.
+
 **27/12/2026 · Migração TypeScript + Python, parte 3 de ~6** — Branch `refactor/typescript-python`, sobre a parte 2 (`7ab2e78`).
 - **Convertidos:** os 10 hooks viraram `.ts` e os 2 contexts viraram `.tsx`. `src/hooks` e `src/contexts` agora são 100% TypeScript.
 - **Tipos novos:** `CollectionEntry`/`CollectionState` (useCollection), `CollectionValueState`, `MoveDestination`, `AuthValue`/`Profile`, `CardSearchTarget` e `VisibilityTable` (ficharios, decks, profile_settings, wishlist_settings).
