@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
+import type { BinderTemplate } from '../components/BinderTemplatePicker'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import BinderTemplatePicker from '../components/BinderTemplatePicker'
 import { deleteFichario } from '../lib/ficharios'
 import { getSetCards } from '../lib/tcgdex'
@@ -9,22 +11,22 @@ import { REGION_ALL, regionReservations, setReservations, templatePages } from '
 
 const MAX_NAME = 100
 
-function suggestedName(template) {
+function suggestedName(template: BinderTemplate): string {
   if (template.kind === 'region') return template.region === REGION_ALL ? 'Pokédex Nacional' : `Pokédex de ${template.region}`
   if (template.kind === 'set') return template.set?.name ?? ''
   return ''
 }
 
 // Quantos espaços o modelo reserva (set: total informado na lista; o certo vem ao criar)
-function reservedCount(template) {
-  if (template.kind === 'region') return regionReservations(template.region).length
+function reservedCount(template: BinderTemplate): number {
+  if (template.kind === 'region') return regionReservations(template.region ?? REGION_ALL).length
   if (template.kind === 'set') return template.set?.total ?? 0
   return 0
 }
 
-async function reservationsFor(template) {
-  if (template.kind === 'region') return regionReservations(template.region)
-  if (template.kind !== 'set') return []
+async function reservationsFor(template: BinderTemplate) {
+  if (template.kind === 'region') return regionReservations(template.region ?? REGION_ALL)
+  if (template.kind !== 'set' || !template.set) return []
   const set = await getSetCards(template.set.id)
   if (!set?.cards?.length) throw new Error('O set não foi encontrado na TCGdex.')
   return setReservations(set)
@@ -34,11 +36,11 @@ export default function NewFicharioPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const mode = searchParams.get('mode') || 'pc'
-  const { session } = useAuth()
+  const session = useSession()
 
   const [name, setName] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
-  const [template, setTemplate] = useState({ kind: 'blank' })
+  const [template, setTemplate] = useState<BinderTemplate>({ kind: 'blank' })
   const [isPublic, setIsPublic] = useState(false)
   const [cols, setCols] = useState(3)
   const [rows, setRows] = useState(3)
@@ -46,15 +48,15 @@ export default function NewFicharioPage() {
   const [saving, setSaving] = useState(false)
   const submitting = useRef(false) // trava o 2º clique antes de o botão desabilitar
 
-  const clampCols = v => Math.max(1, Math.min(10, v))
-  const clampRows = v => Math.max(1, Math.min(20, v))
+  const clampCols = (v: number) => Math.max(1, Math.min(10, v))
+  const clampRows = (v: number) => Math.max(1, Math.min(20, v))
 
   const finalName = nameTouched ? name : suggestedName(template) || name
   const reserved = reservedCount(template)
   const sheets = reserved ? Math.ceil(reserved / (cols * rows)) : 0
   const missingSet = template.kind === 'set' && !template.set
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const trimmed = finalName.trim().slice(0, MAX_NAME)
     if (!trimmed) { setError('O nome é obrigatório.'); return }
@@ -64,12 +66,12 @@ export default function NewFicharioPage() {
     submitting.current = true
     setSaving(true)
     setError('')
-    const fail = msg => { setError(msg); setSaving(false); submitting.current = false }
+    const fail = (msg: string) => { setError(msg); setSaving(false); submitting.current = false }
     let pages = []
     try {
       pages = templatePages(await reservationsFor(template), cols, rows)
     } catch (err) {
-      fail(`Não foi possível montar o modelo. ${err?.message ?? ''}`.trim())
+      fail(`Não foi possível montar o modelo. ${(err as Error)?.message ?? ''}`.trim())
       return
     }
     const { data, error: err } = await supabase
@@ -131,7 +133,7 @@ export default function NewFicharioPage() {
                   type="number" min="1" max="10"
                   value={cols}
                   onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCols(clampCols(v)) }}
-                  onWheel={e => e.target.blur()}
+                  onWheel={e => e.currentTarget.blur()}
                   className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
                 />
               </div>
@@ -142,7 +144,7 @@ export default function NewFicharioPage() {
                   type="number" min="1" max="20"
                   value={rows}
                   onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setRows(clampRows(v)) }}
-                  onWheel={e => e.target.blur()}
+                  onWheel={e => e.currentTarget.blur()}
                   className="w-14 border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40"
                 />
               </div>
@@ -167,7 +169,7 @@ export default function NewFicharioPage() {
                 className="h-44 flex items-center justify-center [container-type:size]"
                 style={{
                   '--cell': `min(((100cqw - 18px) / 2 - 12px - ${cols - 1} * 2px) / ${cols}, (100cqh - 24px - ${rows - 1} * 2px) / ${rows} * 63 / 88)`,
-                }}
+                } as CSSProperties}
               >
                 <div className="capa-fichario rounded-xl p-1.5 inline-flex gap-1.5">
                   {[0, 1].map(page => (

@@ -1,28 +1,33 @@
 import { useEffect, useState } from 'react'
+import type { Inventory, InventoryKind } from '../lib/inventory.ts'
 import { useParams } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { useAuth, useSession } from '../contexts/AuthContext'
 import { loadInventory } from '../lib/inventory'
 import { formatBRL } from '../lib/prices'
 import { cardThumb } from '../lib/images'
 
-const KINDS = ['colecao', 'fichario', 'deck']
+const KINDS: InventoryKind[] = ['colecao', 'fichario', 'deck']
+const isKind = (k: string | undefined): k is InventoryKind => KINDS.includes(k as InventoryKind)
+
+type PrintState = { status: 'loading' } | { status: 'error'; message: string } | ({ status: 'ok' } & Inventory)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const IMAGES_DEFAULT_MAX = 150 // acima disso a página começa sem imagens (mais leve para imprimir)
 const CELL = 'px-2 py-1 border-b border-gray-200 align-top dark:border-white/10 print:border-gray-300'
 
-const formatDate = iso => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR') : '')
+const formatDate = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR') : '')
 
 // Página para imprimir ou salvar em PDF (inventário / seguro). Fora do menu do topo para não sair na impressão.
 // /imprimir/colecao · /imprimir/fichario/:id · /imprimir/deck/:id
 export default function PrintInventoryPage() {
   const { kind, id } = useParams()
-  const { session, profile } = useAuth()
+  const { profile } = useAuth()
+  const session = useSession()
   const userId = session.user.id
-  const [state, setState] = useState({ status: 'loading' })
+  const [state, setState] = useState<PrintState>({ status: 'loading' })
   const [showImages, setShowImages] = useState(true)
 
   useEffect(() => {
-    if (!KINDS.includes(kind) || (kind === 'colecao' ? id : !UUID.test(id ?? ''))) { setState({ status: 'error', message: 'Endereço inválido.' }); return }
+    if (!isKind(kind) || (kind === 'colecao' ? id : !UUID.test(id ?? ''))) { setState({ status: 'error', message: 'Endereço inválido.' }); return }
     let cancelled = false
     setState({ status: 'loading' })
     loadInventory(kind, id, userId)

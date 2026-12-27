@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import type { Database } from '../types/database.ts'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import CardZoomViewer from './CardZoomViewer'
@@ -11,7 +12,8 @@ import type { ChangeEvent, FormEvent } from 'react'
 import type { CardDetails } from '../lib/tcgdex.ts'
 import type { PokedexCardRow } from './CardList'
 
-export type CardFormData = Record<string, unknown>
+// Colunas de cards que o formulário grava (os números da carta física já saem convertidos de usePhysicalCard)
+export type CardFormData = Database['public']['Tables']['cards']['Update']
 
 
 export default function CardForm({ pokemon, card, initial, onSave, onCancel }: {
@@ -109,7 +111,7 @@ export default function CardForm({ pokemon, card, initial, onSave, onCancel }: {
         image_url: imageUrl || null,
         tcgdex_id: tcgdexId || null,
         manual_value_brl: manualValue === '' ? null : Math.round(Number(manualValue) * 100) / 100,
-      },
+      } as CardFormData,
       card?.id
     )
     setSaving(false)

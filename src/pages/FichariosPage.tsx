@@ -1,8 +1,9 @@
 import { copyPublicLink } from '../lib/publicLink'
+import type { DeckSummary } from '../lib/decks.ts'
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { deleteFichario, EXCESSO, POKEDEX_EXTRA } from '../lib/ficharios'
 import { likeCounts } from '../lib/social'
@@ -16,11 +17,15 @@ import { keepIfSame } from '../lib/collectionEvents'
 const INTERNAL_NAME_PATTERN = '\\_\\_%'
 const PUBLIC_DECKS_MAX = 50
 // Texto digitado na busca é literal: "%" e "_" não podem virar coringas
-const escapeLike = text => text.replace(/[\\%_]/g, '\\$&')
+type MyBinder = { id: string; name: string; is_public: boolean; cols: number; rows: number; created_at: string }
+type ExploreBinder = { id: string; name: string; cols: number; rows: number; created_at: string; profiles: { display_name: string } | null }
+type PublicDecks = { status: 'idle' | 'loading' | 'ok' | 'error'; list: (DeckSummary & { user_id: string })[]; likes: Map<string, number>; message?: string }
+
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
 
 function useCopyLink() {
-  const [copiedId, setCopiedId] = useState(null)
-  const copy = useCallback(async (id) => {
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copy = useCallback(async (id: string) => {
     if (!await copyPublicLink('ficharios', id)) return
     setCopiedId(id)
     setTimeout(() => setCopiedId(null), 2000)
@@ -33,13 +38,13 @@ export default function FichariosPage() {
   const [searchParams] = useSearchParams()
   const mode = searchParams.get('mode') || 'pc'
   const galleryRoute = mode === 'mobile' ? '/mobile' : '/pc'
-  const { session } = useAuth()
+  const session = useSession()
 
   const [tab, setTab] = useState('meus')
-  const [ficharios, setFicharios] = useState([])
+  const [ficharios, setFicharios] = useState<MyBinder[]>([])
   const [loading, setLoading] = useState(true)
-  const [deletingId, setDeletingId] = useState(null)
-  const [pendingDelete, setPendingDelete] = useState(null) // fichário aguardando confirmação
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null) // fichário aguardando confirmação
   const [deleteError, setDeleteError] = useState('')
   const [listError, setListError] = useState('')
   const { copiedId, copy } = useCopyLink()
@@ -47,13 +52,13 @@ export default function FichariosPage() {
   // Explorar state
   const [nameFilter, setNameFilter] = useState('')
   const [userFilter, setUserFilter] = useState('')
-  const [exploring, setExploring] = useState([])
+  const [exploring, setExploring] = useState<ExploreBinder[]>([])
   const [exploringLoading, setExploringLoading] = useState(false)
-  const [fichLikes, setFichLikes] = useState(new Map()) // id → curtidas
-  const [publicDecks, setPublicDecks] = useState({ status: 'idle', list: [], likes: new Map() })
+  const [fichLikes, setFichLikes] = useState(new Map<string, number>()) // id → curtidas
+  const [publicDecks, setPublicDecks] = useState<PublicDecks>({ status: 'idle', list: [], likes: new Map() })
 
   // silent: releitura automática (sem aviso de erro a cada 15 s)
-  async function loadMine({ silent = false, isStale = () => false } = {}) {
+  async function loadMine({ silent = false, isStale = (): boolean => false } = {}) {
     const { data, error } = await supabase
       .from('ficharios')
       .select('id, name, is_public, cols, rows, created_at')
@@ -93,8 +98,10 @@ export default function FichariosPage() {
         const { data, error } = await q
         if (cancelled) return
         if (error) { setListError(`Não foi possível buscar fichários públicos. ${error.message}`); return }
-        setExploring(data || [])
-        const counts = await likeCounts('fichario', (data || []).map(f => f.id))
+        // O select monta o join do perfil em texto (left/inner): o tipo vem daqui
+        const binders = (data || []) as unknown as ExploreBinder[]
+        setExploring(binders)
+        const counts = await likeCounts('fichario', binders.map(f => f.id))
         if (!cancelled) setFichLikes(counts)
       } finally {
         if (!cancelled) setExploringLoading(false)
@@ -108,7 +115,7 @@ export default function FichariosPage() {
     if (tab !== 'explorar') return
     let cancelled = false
     setPublicDecks(prev => ({ ...prev, status: 'loading' }))
-    supabase.from('decks')
+    Promise.resolve(supabase.from('decks')
       .select('id, user_id, name, is_public, cover_card_id, cover_image_url, created_at, deck_cards(id, name, image_url, category, energy_type, rarity, hp, quantity, created_at)')
       .eq('is_public', true)
       .order('created_at', { ascending: false })
@@ -118,17 +125,18 @@ export default function FichariosPage() {
         if (error) throw error
         const likes = await likeCounts('deck', data.map(d => d.id))
         if (!cancelled) setPublicDecks({ status: 'ok', list: data, likes })
-      })
-      .catch(err => { if (!cancelled) setPublicDecks({ status: 'error', list: [], likes: new Map(), message: err.message }) })
+      }))
+      .catch((err: Error) => { if (!cancelled) setPublicDecks({ status: 'error', list: [], likes: new Map(), message: err.message }) })
     return () => { cancelled = true }
   }, [tab])
 
-  function askDelete(fichario) {
+  function askDelete(fichario: { id: string; name: string }) {
     setDeleteError('')
     setPendingDelete(fichario)
   }
 
   async function handleDelete() {
+    if (!pendingDelete) return
     const { id } = pendingDelete
     setDeletingId(id)
     setDeleteError('')
@@ -280,7 +288,7 @@ export default function FichariosPage() {
                       </p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         por {f.profiles?.display_name ?? 'Usuário'} · {f.cols}×{f.rows}
-                        {fichLikes.get(f.id) > 0 && <span className="text-pink-500 dark:text-pink-300"> · ♥ {fichLikes.get(f.id)}</span>}
+                        {(fichLikes.get(f.id) ?? 0) > 0 && <span className="text-pink-500 dark:text-pink-300"> · ♥ {fichLikes.get(f.id)}</span>}
                       </p>
                     </div>
                     <button
@@ -303,7 +311,7 @@ export default function FichariosPage() {
                 {publicDecks.list.map(d => (
                   <li key={d.id} className="flex flex-col items-center">
                     <Deckbox deck={d} cards={d.deck_cards ?? []} onOpen={() => navigate(`/decks/${d.id}`)} />
-                    {publicDecks.likes.get(d.id) > 0 && <span className="text-xs text-pink-500 -mt-1 dark:text-pink-300">♥ {publicDecks.likes.get(d.id)}</span>}
+                    {(publicDecks.likes.get(d.id) ?? 0) > 0 && <span className="text-xs text-pink-500 -mt-1 dark:text-pink-300">♥ {publicDecks.likes.get(d.id)}</span>}
                   </li>
                 ))}
               </ul>

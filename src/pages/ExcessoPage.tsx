@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import { getOrCreateInternal, EXCESSO } from '../lib/ficharios'
 import FicharioDetailPage from './FicharioDetailPage'
 
 // Área de cartas em excesso: um fichário interno por usuário, criado na primeira visita
 export default function ExcessoPage() {
-  const { session } = useAuth()
-  const [ficharioId, setFicharioId] = useState(null)
+  const session = useSession()
+  const [ficharioId, setFicharioId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {

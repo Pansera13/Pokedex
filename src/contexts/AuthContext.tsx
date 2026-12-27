@@ -101,3 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth(): AuthValue {
   return useContext(AuthContext) as AuthValue
 }
+
+// Telas dentro do AuthGuard (App.tsx): a sessão sempre existe, porque o guarda manda para /login antes de abrir
+export function useSession(): Session {
+  return useAuth().session as Session
+}

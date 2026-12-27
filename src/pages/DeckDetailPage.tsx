@@ -1,4 +1,10 @@
 import { copyPublicLink } from '../lib/publicLink'
+import type { CardGroup } from '../lib/deckCollection.ts'
+import type { Session } from '@supabase/supabase-js'
+import type { DeckCard } from '../lib/decks.ts'
+import type { SourcePreference } from '../lib/deckCollection.ts'
+import type { CardLegality, Format } from '../lib/deckLegality.ts'
+import type { CardDetails } from '../lib/tcgdex.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCollection } from '../hooks/useCollection'
 import { compareDeck } from '../lib/deckCollection'
@@ -31,27 +37,31 @@ const SECTIONS = [
   { key: 'Energy', label: 'Energia' },
   { key: null, label: 'Outras' },
 ]
-const sectionOf = c => (['Pokemon', 'Trainer', 'Energy'].includes(c.category) ? c.category : null)
+type DeckRow = { id: string; user_id: string; name: string; is_public: boolean; cover_card_id: string | null; cover_image_url: string | null }
 
-function readSources(deckId, userId) {
-  if (!userId) return { data: [] }
-  return supabase.from('deck_card_sources').select('card_ref, loose_quantity, overrides')
+const sectionOf = (c: DeckCard) => (c.category && ['Pokemon', 'Trainer', 'Energy'].includes(c.category) ? c.category : null)
+
+// Escolhas de origem das cópias (só do próprio usuário; visitante sem login não tem)
+async function readSources(deckId: string, userId: string | undefined): Promise<{ data: SourcePreference[] | null; error: unknown }> {
+  if (!userId) return { data: [], error: null }
+  const { data, error } = await supabase.from('deck_card_sources').select('card_ref, loose_quantity, overrides')
     .eq('deck_id', deckId).eq('user_id', userId).order('card_ref')
+  return { data: data as SourcePreference[] | null, error }
 }
 
 export default function DeckDetailPage() {
   const { id } = useParams()
   const { session, loading: authLoading } = useAuth()
-  return <DeckDetail key={`${id}:${session?.user.id}`} id={id} session={session} authLoading={authLoading} />
+  return <DeckDetail key={`${id}:${session?.user.id}`} id={id ?? ''} session={session} authLoading={authLoading} />
 }
 
-function DeckDetail({ id, session, authLoading }) {
+function DeckDetail({ id, session, authLoading }: { id: string; session: Session | null; authLoading: boolean }) {
   const navigate = useNavigate()
-  const [deck, setDeck] = useState(null)
-  const [cards, setCards] = useState([])
+  const [deck, setDeck] = useState<DeckRow | null>(null)
+  const [cards, setCards] = useState<DeckCard[]>([])
   const [status, setStatus] = useState('loading') // loading | ready | notfound | error
   const [notice, setNotice] = useState('')
-  const [zoomId, setZoomId] = useState(null) // carta aberta no zoom
+  const [zoomId, setZoomId] = useState<string | null>(null) // carta aberta no zoom
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -59,8 +69,8 @@ function DeckDetail({ id, session, authLoading }) {
   const [copied, setCopied] = useState(false)
   const [coverOpen, setCoverOpen] = useState(false)
   const [sending, setSending] = useState(false)
-  const [sources, setSources] = useState(null)
-  const [sourceCardId, setSourceCardId] = useState(null)
+  const [sources, setSources] = useState<SourcePreference[] | null>(null)
+  const [sourceCardId, setSourceCardId] = useState<string | null>(null)
   const viewerId = session?.user.id
   const collection = useCollection(viewerId, { includePokedex: false })
   const comparison = useMemo(() => {
@@ -70,7 +80,7 @@ function DeckDetail({ id, session, authLoading }) {
   const sourceCard = cards.find(c => c.id === sourceCardId)
 
   const isOwner = !!session?.user?.id && deck?.user_id === session.user.id
-  const [value, setValue] = useState(null) // { total, semPreco }
+  const [value, setValue] = useState<{ total: number; semPreco: number } | null>(null)
 
   // Valor do deck: preço de mercado (R$) de cada carta × quantidade
   const priceKey = cards.map(c => `${c.tcgdex_id}:${c.quantity}`).join('|')
@@ -85,10 +95,10 @@ function DeckDetail({ id, session, authLoading }) {
   }, [priceKey])
 
   // Legalidade (Standard / Expanded) pela TCGdex: relê só quando muda o conjunto de cartas, não a quantidade
-  const [legality, setLegality] = useState(null) // Map tcgdex_id → info | null
+  const [legality, setLegality] = useState<Map<string, CardLegality | null> | null>(null) // Map tcgdex_id → info | null
   const [legalityError, setLegalityError] = useState('')
-  const [format, setFormat] = useState('standard') // formato que destaca as cartas
-  const [handCards, setHandCards] = useState(null) // simulador de mão inicial: retrato do deck ao abrir
+  const [format, setFormat] = useState<Format>('standard') // formato que destaca as cartas
+  const [handCards, setHandCards] = useState<DeckCard[] | null>(null) // simulador de mão inicial: retrato do deck ao abrir
   // Carta sem tcgdex_id usa o id lido da URL da imagem da TCGdex (como nos preços)
   const legalCards = cards.map(c => (c.tcgdex_id ? c : { ...c, tcgdex_id: tcgdexRefOf(c) }))
   const legalityKey = [...new Set(legalCards.map(c => c.tcgdex_id ?? `local:${c.id}`))].sort().join('|')
@@ -105,7 +115,7 @@ function DeckDetail({ id, session, authLoading }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- relê quando o conjunto de cartas muda
   }, [legalityKey])
 
-  function flash(msg) {
+  function flash(msg: string) {
     setNotice(msg)
     setTimeout(() => setNotice(''), 4000)
   }
@@ -119,7 +129,7 @@ function DeckDetail({ id, session, authLoading }) {
       for (let i = 0; i < wishes.length; i += WISHLIST_BULK_MAX) {
         const result = await addManyToWishlist(wishes.slice(i, i + WISHLIST_BULK_MAX))
         if (result.error) throw new Error(result.error)
-        added += result.added
+        added += result.added ?? 0
       }
       flash(added === 0 ? 'Todas já estavam na Lista de desejos.'
         : added === 1 ? '1 carta adicionada à Lista de desejos.' : `${added} cartas adicionadas à Lista de desejos.`)
@@ -158,7 +168,7 @@ function DeckDetail({ id, session, authLoading }) {
   const visibility = useFicharioVisibility({
     ficharioId: deck?.id,
     isPublic: !!deck?.is_public,
-    onSaved: isPublic => { writeSeq.current++; setDeck(prev => ({ ...prev, is_public: isPublic })) }, // releitura em voo fica velha
+    onSaved: isPublic => { writeSeq.current++; setDeck(prev => (prev ? { ...prev, is_public: isPublic } : prev)) }, // releitura em voo fica velha
     nome: 'este deck',
     table: 'decks',
   })
@@ -166,14 +176,14 @@ function DeckDetail({ id, session, authLoading }) {
   // Gravações em andamento: a releitura automática não roda durante elas e descarta o que leu se uma começou no meio
   const writing = useRef(0)
   const writeSeq = useRef(0)
-  async function tracked(write) {
+  async function tracked<T>(write: () => PromiseLike<T>): Promise<T> {
     writing.current++
     writeSeq.current++
     try { return await write() } finally { writing.current-- }
   }
 
   // Releitura a cada 15 s (cartas adicionadas em outra aba ou aparelho aparecem sem recarregar)
-  async function refreshDeck({ isStale }) {
+  async function refreshDeck({ isStale }: { isStale: () => boolean }) {
     if (writing.current > 0) return
     const seq = writeSeq.current
     const [{ data: d, error }, { data: cs, error: cErr }, prefs] = await Promise.all([
@@ -194,18 +204,18 @@ function DeckDetail({ id, session, authLoading }) {
     paused: editingName || coverOpen || confirmDelete || deleting || zoomId != null || sourceCardId != null,
   })
 
-  async function saveSources(row) {
+  async function saveSources(row: Required<SourcePreference>) {
     const { data, error } = await tracked(() => supabase.from('deck_card_sources')
       .upsert({ ...row, user_id: viewerId, deck_id: id }, { onConflict: 'user_id,deck_id,card_ref' })
       .select('card_ref, loose_quantity, overrides').single())
     if (error || !data) throw error ?? new Error('Gravação não confirmada')
-    setSources(prev => [...prev.filter(item => item.card_ref !== row.card_ref), data])
+    setSources(prev => [...(prev ?? []).filter(item => item.card_ref !== row.card_ref), data as SourcePreference])
     notifyCollectionChanged()
   }
 
-  async function addCard(prefill) {
+  async function addCard(prefill: CardDetails) {
     const { card, isNew, error } = await tracked(() => addCardToDeck(id, cards, prefill))
-    if (error) { flash(`Não foi possível adicionar a carta. ${error}`); return }
+    if (error || !card) { flash(`Não foi possível adicionar a carta. ${error ?? ''}`.trim()); return }
     setCards(prev => isNew ? [...prev, card] : prev.map(c => c.id === card.id ? card : c))
     flash(`${card.name} adicionada (${card.quantity}×).`)
   }
@@ -213,7 +223,7 @@ function DeckDetail({ id, session, authLoading }) {
   // A busca do menu também adiciona ao deck enquanto o dono está nesta tela
   useRegisterCardSearchTarget({ enabled: isOwner, label: 'Deck', onChoose: addCard })
 
-  async function changeQuantity(card, delta) {
+  async function changeQuantity(card: DeckCard, delta: number) {
     const next = card.quantity + delta
     const previous = cards
     setCards(prev => next < 1 ? prev.filter(c => c.id !== card.id) : prev.map(c => c.id === card.id ? { ...c, quantity: next } : c))
@@ -221,21 +231,22 @@ function DeckDetail({ id, session, authLoading }) {
     if (err) { setCards(previous); flash(`Não foi possível alterar a quantidade. ${err}`) }
   }
 
-  async function chooseCover(card) {
+  async function chooseCover(card: DeckCard) {
+    if (!deck) return
     // Clicar na capa atual volta para a escolha automática
     const nextId = deck.cover_card_id === card.id ? null : card.id
     const err = await tracked(() => setCover(id, nextId))
     if (err) { flash(`Não foi possível trocar a capa. ${err}`); return }
-    setDeck(prev => ({ ...prev, cover_card_id: nextId }))
+    setDeck(prev => (prev ? { ...prev, cover_card_id: nextId } : prev))
   }
 
   async function commitRename() {
     setEditingName(false)
     const trimmed = nameInput.trim()
-    if (!trimmed || trimmed === deck.name) return
+    if (!trimmed || trimmed === deck?.name) return
     const err = await tracked(() => renameDeck(id, trimmed))
     if (err) { flash(`Não foi possível renomear. ${err}`); return }
-    setDeck(prev => ({ ...prev, name: trimmed }))
+    setDeck(prev => (prev ? { ...prev, name: trimmed } : prev))
   }
 
   async function handleDelete() {
@@ -247,7 +258,7 @@ function DeckDetail({ id, session, authLoading }) {
   }
 
   if (status === 'loading') return <div className="min-h-full flex items-center justify-center text-gray-400 text-sm bg-por-do-sol">Carregando…</div>
-  if (status !== 'ready') return (
+  if (status !== 'ready' || !deck) return (
     <div className="min-h-full flex flex-col items-center justify-center gap-4 bg-por-do-sol p-4 text-center">
       <p className="text-gray-600 dark:text-gray-300">{status === 'notfound' ? 'Deck não encontrado.' : 'Não foi possível carregar o deck. Verifique sua conexão.'}</p>
       <button onClick={() => navigate(session ? '/decks' : '/')} className="text-violet-600 font-semibold dark:text-violet-400">← Voltar</button>
@@ -265,7 +276,7 @@ function DeckDetail({ id, session, authLoading }) {
   const zoomIndex = zoomList.findIndex(c => c.id === zoomId)
   const zoomCard = zoomIndex >= 0 ? zoomList[zoomIndex] : null
   // Parte sempre da carta atual (cliques rápidos seguidos contam todos)
-  const stepZoom = (id, delta) => {
+  const stepZoom = (id: string, delta: number) => {
     const i = zoomList.findIndex(c => c.id === id)
     return zoomList[(i + delta + zoomList.length) % zoomList.length].id
   }
@@ -362,7 +373,7 @@ function DeckDetail({ id, session, authLoading }) {
                 </p>
               ) : collection.status === 'error' ? 'Não foi possível consultar sua coleção.' : !sources ? 'Não foi possível consultar suas escolhas. Tentaremos novamente.' : 'Conferindo cartas…'}
             </div>
-            {comparison?.missing > 0 && (
+            {!!comparison && comparison.missing > 0 && (
               <button type="button" onClick={sendMissing} disabled={sending}
                 className="rounded-lg px-3 py-2 font-semibold bg-violet-700 hover:bg-violet-800 text-white disabled:opacity-60 dark:bg-violet-600 dark:hover:bg-violet-700">
                 {sending ? 'Adicionando…' : 'Adicionar faltantes à Lista de desejos'}
@@ -418,7 +429,7 @@ function DeckDetail({ id, session, authLoading }) {
                             : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'}`}>
                             {needed == null ? 'Sem identificação' : needed === 0 ? '✓ Tenho' : needed === 1 ? 'Falta 1' : `Faltam ${needed}`}
                           </span>
-                          <SourceSummary group={comparison.sources.get(card.id)} />
+                          <SourceSummary group={comparison.sources.get(card.id) as CardGroup} />
                           <button type="button" onClick={() => setSourceCardId(card.id)} aria-label={`Ajustar cópias de ${card.name}`}
                             className="mt-auto rounded-lg border border-violet-300 py-2 text-xs font-semibold text-violet-800 bg-white/60 hover:bg-violet-50 dark:bg-violet-500/10 dark:text-violet-200 dark:border-violet-400/40">
                             Ajustar cópias
@@ -450,23 +461,23 @@ function DeckDetail({ id, session, authLoading }) {
       </div>
 
       {sourceCard && comparison && (
-        <DeckSourcesDialog card={sourceCard} group={comparison.sources.get(sourceCard.id)}
+        <DeckSourcesDialog card={sourceCard} group={comparison.sources.get(sourceCard.id) as CardGroup}
           onSave={saveSources} onClose={() => setSourceCardId(null)} />
       )}
       {zoomCard && (
         <CardZoomViewer
-          src={zoomCard.image_url}
+          src={zoomCard.image_url as string} // zoomList só tem cartas com imagem
           alt={zoomCard.name}
           position={`${zoomIndex + 1} de ${zoomList.length}`}
-          onPrev={zoomList.length > 1 ? () => setZoomId(id => stepZoom(id, -1)) : undefined}
-          onNext={zoomList.length > 1 ? () => setZoomId(id => stepZoom(id, 1)) : undefined}
+          onPrev={zoomList.length > 1 ? () => setZoomId(id => (id ? stepZoom(id, -1) : id)) : undefined}
+          onNext={zoomList.length > 1 ? () => setZoomId(id => (id ? stepZoom(id, 1) : id)) : undefined}
           onClose={() => setZoomId(null)}
         />
       )}
       <ConfirmDialog {...visibility.dialogProps} />
       {coverOpen && (
-        <DeckCoverDialog userId={session.user.id} deck={deck} cards={cards}
-          onSaved={change => { writeSeq.current++; setDeck(prev => ({ ...prev, ...change })); setCoverOpen(false); flash(Object.values(change)[0] ? 'Capa atualizada.' : 'Removido da capa.') }}
+        <DeckCoverDialog userId={session?.user.id ?? ''} deck={deck} cards={cards}
+          onSaved={change => { writeSeq.current++; setDeck(prev => (prev ? { ...prev, ...change } : prev)); setCoverOpen(false); flash(Object.values(change)[0] ? 'Capa atualizada.' : 'Removido da capa.') }}
           onClose={() => setCoverOpen(false)} />
       )}
       <ConfirmDialog open={confirmDelete} danger title="Excluir este deck?"

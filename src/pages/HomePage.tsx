@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import type { Mode } from '../hooks/useMode.ts'
+import type { CollectionEntry } from '../hooks/useCollection.ts'
+import type { CollectionValueState } from '../hooks/useCollectionValue.ts'
+import type { PokedexProgress } from '../lib/stats.ts'
+import type { CardDetails } from '../lib/tcgdex.ts'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import CameraScanner from '../components/CameraScanner'
 import { POKEDEX_DESTINATION } from '../lib/batchSave'
 import CardZoomViewer from '../components/CardZoomViewer'
 import ProgressRing from '../components/ProgressRing'
-import { useAuth } from '../contexts/AuthContext'
+import { useAuth, useSession } from '../contexts/AuthContext'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { useCollection } from '../hooks/useCollection'
 import { useCollectionValue } from '../hooks/useCollectionValue'
@@ -16,14 +22,14 @@ import { supabase } from '../lib/supabase'
 
 const RECENT_MAX = 6
 const COUNT_UP_MS = 700
-const number = n => (typeof n === 'number' ? n.toLocaleString('pt-BR') : '—')
-const percent = n => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+const number = (n: unknown) => (typeof n === 'number' ? n.toLocaleString('pt-BR') : '—')
+const percent = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
 const relative = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
 const DAY = 24 * 60 * 60 * 1000
 
 // "hoje", "ontem", "há 3 dias", "há 2 semanas"…
-function whenAdded(iso) {
-  const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
+function whenAdded(iso: string) {
+  const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
   const days = Math.round((startOfDay(Date.now()) - startOfDay(Date.parse(iso))) / DAY) // dias de calendário
   if (days < 7) return relative.format(-Math.max(0, days), 'day')
   if (days < 30) return relative.format(-Math.round(days / 7), 'week')
@@ -31,7 +37,7 @@ function whenAdded(iso) {
   return relative.format(-Math.round(days / 365), 'year')
 }
 
-const icons = {
+const icons: Record<string, string> = {
   cards: 'M8 5h12v16H8z M5 18H3V2h12',
   dex: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
   binders: 'M3 3h6v18H3z M9 3h6v18H9z M17 4l4 16 M6 16v1m6-1v1',
@@ -41,7 +47,7 @@ const icons = {
   arrow: 'M5 12h14 M13 6l6 6-6 6',
 }
 
-function Icon({ name, size = 20 }) {
+function Icon({ name, size = 20 }: { name: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
       <path d={icons[name]} />
@@ -50,7 +56,7 @@ function Icon({ name, size = 20 }) {
 }
 
 // Cor de cada área do painel (claro e escuro)
-const TONES = {
+const TONES: Record<string, { bar: string; chip: string }> = {
   sky: { bar: 'from-sky-400 to-blue-600', chip: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300' },
   teal: { bar: 'from-emerald-400 to-teal-600', chip: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300' },
   rose: { bar: 'from-pink-400 to-rose-600', chip: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
@@ -60,16 +66,16 @@ const TONES = {
 const prefersLessMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // Número que sobe até o valor ao aparecer (e ao mudar, a partir do anterior)
-function useCountUp(target) {
+function useCountUp(target: number) {
   const [value, setValue] = useState(0)
   const current = useRef(0)
   useEffect(() => {
     if (typeof target !== 'number' || !Number.isFinite(target)) return
     if (prefersLessMotion()) { current.current = target; setValue(target); return }
     const from = current.current
-    let frame
+    let frame = 0
     let start
-    const step = time => {
+    const step = (time: number) => {
       start ??= time
       const progress = Math.min(1, (time - start) / COUNT_UP_MS)
       const next = from + (target - from) * (1 - (1 - progress) ** 3)
@@ -84,7 +90,7 @@ function useCountUp(target) {
 }
 
 // Valor animado na tela; o leitor de tela lê o valor final
-function Animated({ value, format = n => number(Math.round(n)) }) {
+function Animated({ value, format = (n: number) => number(Math.round(n)) }: { value: number; format?: (n: number) => string }) {
   const shown = useCountUp(value)
   if (typeof value !== 'number') return <>—</>
   return (
@@ -97,11 +103,11 @@ function Animated({ value, format = n => number(Math.round(n)) }) {
 
 const Skeleton = ({ className = '', tone = 'bg-black/10 dark:bg-white/10' }) => <span className={`block motion-safe:animate-pulse rounded-xl ${tone} ${className}`} />
 
-function ModePicker({ mode }) {
+function ModePicker({ mode }: { mode: Mode }) {
   const [params, setParams] = useSearchParams()
   const requested = params.get('mode')
-  const selected = ['pc', 'mobile'].includes(requested) ? requested : 'auto'
-  function choose(value) {
+  const selected = requested === 'pc' || requested === 'mobile' ? requested : 'auto'
+  function choose(value: string) {
     const next = new URLSearchParams(params)
     if (value === 'auto') next.delete('mode')
     else next.set('mode', value)
@@ -119,14 +125,14 @@ function ModePicker({ mode }) {
   )
 }
 
-async function countDecks(userId) {
+async function countDecks(userId: string): Promise<number | null> {
   const { count, error } = await supabase.from('decks').select('id', { count: 'exact', head: true }).eq('user_id', userId)
   if (error) throw error
   return count
 }
 
-function useDeckCount(userId) {
-  const [count, setCount] = useState(undefined) // undefined = carregando · null = não deu para contar
+function useDeckCount(userId: string) {
+  const [count, setCount] = useState<number | null | undefined>(undefined) // undefined = carregando · null = não deu para contar
   useEffect(() => {
     let cancelled = false
     countDecks(userId).then(n => { if (!cancelled) setCount(n) }).catch(() => { if (!cancelled) setCount(null) })
@@ -140,7 +146,7 @@ function useDeckCount(userId) {
 }
 
 // Boas-vindas: foto, nome, valor estimado da coleção e troca PC/celular
-function Hero({ mode, value }) {
+function Hero({ mode, value }: { mode: Mode; value: CollectionValueState }) {
   const { profile } = useAuth()
   const name = profile?.display_name?.split(' ')[0] || 'treinador(a)'
   const initial = profile?.display_name?.charAt(0)?.toUpperCase() ?? '?'
@@ -179,7 +185,7 @@ function Hero({ mode, value }) {
 }
 
 // Pokédex: anel com a porcentagem e barras por região
-function DexCard({ dex, mode }) {
+function DexCard({ dex, mode }: { dex: PokedexProgress | null | undefined; mode: Mode }) {
   return (
     <section aria-labelledby="home-pokedex" className="rounded-3xl p-5 sm:p-6 bg-white/85 shadow-sm ring-1 ring-black/5 dark:bg-slate-900/80 dark:ring-white/10">
       <div className="flex items-center justify-between gap-2">
@@ -215,7 +221,7 @@ function DexCard({ dex, mode }) {
   )
 }
 
-function StatCard({ icon, label, value, hint, to, tone }) {
+function StatCard({ icon, label, value, hint, to, tone }: { icon: string; label: string; value: ReactNode; hint?: ReactNode; to: string; tone: string }) {
   const t = TONES[tone]
   return (
     <Link to={to} className="group relative overflow-hidden rounded-2xl p-4 bg-white/85 shadow-sm ring-1 ring-black/5 hover:shadow-lg motion-safe:transition motion-safe:hover:-translate-y-0.5 dark:bg-slate-900/80 dark:ring-white/10">
@@ -233,7 +239,7 @@ function StatCard({ icon, label, value, hint, to, tone }) {
   )
 }
 
-function Shortcut({ icon, title, subtitle, to, onClick, highlight }) {
+function Shortcut({ icon, title, subtitle, to, onClick, highlight }: { icon: string; title: string; subtitle: string; to?: string; onClick?: () => void; highlight?: boolean }) {
   const base = 'flex items-center gap-3 rounded-2xl p-3.5 text-left shadow-sm motion-safe:transition motion-safe:hover:-translate-y-0.5 hover:shadow-md'
   const style = highlight
     ? 'text-white bg-gradient-to-br from-violet-600 to-fuchsia-600 dark:from-violet-500 dark:to-fuchsia-600'
@@ -253,10 +259,10 @@ function Shortcut({ icon, title, subtitle, to, onClick, highlight }) {
 }
 
 // Últimas cartas: em leque no PC (endireitam ao passar o mouse), em carrossel no celular
-function RecentCards({ cards, isPC }) {
-  const [zoom, setZoom] = useState(null)
+function RecentCards({ cards, isPC }: { cards: CollectionEntry[]; isPC: boolean }) {
+  const [zoom, setZoom] = useState<CollectionEntry | null>(null)
   // Leque centralizado: a carta do meio fica reta e as das pontas, inclinadas
-  const tilt = i => (i - (cards.length - 1) / 2) * 3.5
+  const tilt = (i: number) => (i - (cards.length - 1) / 2) * 3.5
   return (
     <>
       <ul className={isPC
@@ -265,14 +271,14 @@ function RecentCards({ cards, isPC }) {
         {cards.map((card, i) => (
           <li key={card.key} className={isPC ? 'w-[15%] max-w-40 min-w-0' : 'snap-start shrink-0 w-[42%] max-w-44'}>
             <button type="button" disabled={!card.image_url} onClick={() => setZoom(card)} aria-label={`Ampliar ${card.label}`}
-              style={isPC ? { '--giro': `${tilt(i)}deg` } : undefined}
+              style={isPC ? { '--giro': `${tilt(i)}deg` } as CSSProperties : undefined}
               className={`relative block w-full aspect-[63/88] rounded-xl overflow-hidden bg-black/5 shadow-md ring-1 ring-black/5 enabled:cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:bg-white/5 dark:ring-white/10
                 ${isPC ? '[transform:rotate(var(--giro))] hover:[transform:translateY(-12px)_rotate(0deg)_scale(1.06)] focus-visible:[transform:translateY(-12px)_rotate(0deg)_scale(1.06)] motion-safe:transition-transform motion-safe:duration-300 hover:z-10 focus-visible:z-10 hover:shadow-xl' : ''}`}>
               {card.image_url
                 ? <img src={cardThumb(card.image_url, 180)} alt="" loading="lazy" className="w-full h-full object-contain" />
                 : <span className="grid place-items-center w-full h-full text-gray-400"><Icon name="cards" size={28} /></span>}
               <span className="absolute top-1.5 left-1.5 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white">
-                <time dateTime={card.created_at}>{whenAdded(card.created_at)}</time>
+                <time dateTime={card.created_at ?? undefined}>{whenAdded(card.created_at ?? '')}</time>
               </span>
             </button>
             <p className="mt-2 text-sm font-bold truncate" title={card.label}>{card.label}</p>
@@ -280,17 +286,17 @@ function RecentCards({ cards, isPC }) {
           </li>
         ))}
       </ul>
-      {zoom && <CardZoomViewer src={zoom.image_url} alt={zoom.label} onClose={() => setZoom(null)} />}
+      {zoom?.image_url && <CardZoomViewer src={zoom.image_url} alt={zoom.label} onClose={() => setZoom(null)} />}
     </>
   )
 }
 
 export default function HomePage() {
-  const { session } = useAuth()
+  const session = useSession()
   return <Dashboard key={session.user.id} userId={session.user.id} />
 }
 
-function Dashboard({ userId }) {
+function Dashboard({ userId }: { userId: string }) {
   const mode = useMode()
   const isPC = mode === 'pc'
   const navigate = useNavigate()
@@ -306,8 +312,8 @@ function Dashboard({ userId }) {
       total: items.reduce((sum, card) => sum + card.quantity, 0),
       excess: items.filter(c => c.isExcess).reduce((sum, card) => sum + card.quantity, 0),
       dex: pokedexProgress(items),
-      recent: items.filter(c => Number.isFinite(Date.parse(c.created_at)))
-        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, RECENT_MAX),
+      recent: items.filter(c => Number.isFinite(Date.parse(c.created_at ?? '')))
+        .sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? '')).slice(0, RECENT_MAX),
     }
   }, [collection])
 
@@ -320,14 +326,14 @@ function Dashboard({ userId }) {
     setScanning(true)
   }
 
-  function scanned(prefill) {
+  function scanned(prefill: CardDetails) {
     setScanning(false)
     if (prefill?.pokemonId) navigate(`/pokemon/${prefill.pokemonId}`, { state: { prefill } })
     else setWarning('Não foi possível identificar o Pokémon. Tente escanear novamente.')
   }
 
   const binders = `/ficharios?mode=${mode}`
-  const plural = (n, one, many) => (typeof n === 'number' ? `${number(n)} ${n === 1 ? one : many}` : n === null ? '—' : '…')
+  const plural = (n: number | null | undefined, one: string, many: string) => (typeof n === 'number' ? `${number(n)} ${n === 1 ? one : many}` : n === null ? '—' : '…')
   const empty = summary && summary.total === 0
 
   return (

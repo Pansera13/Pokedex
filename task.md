@@ -2,6 +2,26 @@
 
 ## Agora
 
+**27/12/2026 · Migração TypeScript + Python, parte 5 de ~6** — Branch `refactor/typescript-python`, sobre a parte 4 (`866ea7b`). Sem commit.
+- **Convertidos:** as 19 páginas, `App` e `main` viraram `.tsx`. `src` agora é 100% TypeScript, e `allowJs` foi desligado: um `.js`/`.jsx` novo em `src` não é mais aceito.
+- **Scripts:** `npm test` só roda `.test.ts`; `index.html` aponta para `main.tsx`.
+- **Volume:** 943 apontamentos resolvidos, tipando só o que o `tsc` apontou.
+- **Novidades:**
+  - `useSession()` (AuthContext), para as telas dentro do AuthGuard, onde a sessão sempre existe;
+  - `StoredTradeCard` (offer/request das trocas);
+  - `UserSettings` com `pc`/`mobile`;
+  - `CardFormData` = colunas de `cards`.
+- **Correções:**
+  - `main` importava `App.jsx`/`AuthContext.jsx` com extensão; o Vite resolvia `.jsx` → `.tsx` sozinho, e agora o import é sem extensão;
+  - `PersonRow` das Trocas: mantido o `want` opcional, porque um padrão `[]` mostraria "Quer… Nada" na busca.
+- **Verificação:**
+  - typecheck limpo, 108 testes passando e build passando;
+  - no navegador, sem login: login, `/` → `/login`, deck (legalidade e valor R$ 73,47), Pokédex (PC), Excesso (celular, R$ 49,70), lista de desejos e perfil ("Medalhas 17 de 135"), sem erros no console.
+- **Próximo:**
+  - parte 6: scripts em Python;
+  - atualizar CLAUDE.md, AGENTS.md e docs/CODEMAPS ("JavaScript puro" → TypeScript);
+  - revisão final e teste logado.
+
 **27/12/2026 · Migração TypeScript + Python, parte 4 de ~6** — Branch `refactor/typescript-python`, sobre a parte 3 (`c15cc44`).
 - **Convertidos:** os 40 componentes viraram `.tsx`. `src/components` agora é 100% TypeScript.
 - **Como foi feito:** renomear e tipar só o que o `tsc` apontou (props, estados, refs e eventos), sem reescrever. Foram 712 apontamentos, todos resolvidos.

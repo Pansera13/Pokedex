@@ -1,4 +1,12 @@
 import { copyPublicLink } from '../lib/publicLink'
+import type { Mode } from '../hooks/useMode.ts'
+import type { FilteredSlot } from '../lib/slotFilters.ts'
+import type { KeyboardEvent } from 'react'
+import type { CardDetails } from '../lib/tcgdex.ts'
+import { asJson, slotsOf, toRow } from '../lib/ficharios'
+import type { ChangeEvent, FormEvent } from 'react'
+import type { Reservation, Slot, SlotList } from '../types/binder.ts'
+import type { CardInput, CardResult, CardVariant } from '../lib/tcgdex.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
@@ -41,27 +49,31 @@ const POKEMON_OPTIONS = pokemonData.map(p => <option key={p.id} value={p.name} /
 const CARD_MAX_H = 211 // 5.59cm em px — proporção real da carta (63×88mm)
 
 
-function makeSlot() {
+type BinderFolha = { id: string; position: number; slots: SlotList; purchasesEnabled?: boolean }
+type Fichario = { id: string; user_id: string; name: string; is_public: boolean; cols: number; rows: number }
+
+function makeSlot(): Slot {
   return { occupied: false, colspan: 1, rowspan: 1, image_url: null, collection: null, language: null, rarity: null, notes: null }
 }
-function makeSlots(cols, rows) {
+function makeSlots(cols: number, rows: number): SlotList {
   return Array.from({ length: cols * rows }, makeSlot)
 }
 
 // Caminho do arquivo no bucket slot-images (sem o "?v=" usado para furar o cache do navegador)
-const slotImagePath = url => url?.match(/\/slot-images\/([^?]+)/)?.[1] ?? null
+const slotImagePath = (url: string | null | undefined) => url?.match(/\/slot-images\/([^?]+)/)?.[1] ?? null
 
 // Espaço reservado por um modelo: carta oficial do set ou carta genérica do Pokémon
-const reservedImage = r => r?.image_url || (r?.pokemon_id ? PLACEHOLDER_URL(r.pokemon_id) : null)
+const reservedImage = (r: Reservation | undefined) => r?.image_url || (r?.pokemon_id ? PLACEHOLDER_URL(r.pokemon_id) : null)
 // Carta do set reservada → formato que getCardDetails espera (imagem base e idioma vêm da URL da TCGdex)
-function reservedCard(r) {
+function reservedCard(r: Reservation) {
   const image = r.image_url?.replace(/\/high\.webp$/, '') ?? null
-  return { id: r.tcgdex_id, name: r.name, localId: r.number, total: r.total, image, lang: image?.match(/tcgdex\.net\/([a-z-]+)\//)?.[1] ?? 'en' }
+  return { id: r.tcgdex_id ?? '', name: r.name, localId: r.number, total: r.total ?? null, image, lang: image?.match(/tcgdex\.net\/([a-z-]+)\//)?.[1] ?? 'en' }
 }
 
-function toRC(idx, cols) { return [Math.floor(idx / cols), idx % cols] }
+function toRC(idx: number, cols: number): [number, number] { return [Math.floor(idx / cols), idx % cols] }
 
-function validateRect(selected, cols) {
+type Rect = { minR: number; minC: number; maxR: number; maxC: number }
+function validateRect(selected: number[], cols: number): ({ valid: false } & Partial<Rect>) | ({ valid: true } & Rect) {
   if (selected.length < 2) return { valid: false }
   const rcs = selected.map(i => toRC(i, cols))
   const minR = Math.min(...rcs.map(([r]) => r))
@@ -73,7 +85,12 @@ function validateRect(selected, cols) {
 }
 
 // ── Slot detail modal (mirrors CardForm) ─────────────────────────────────────
-function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false, onClose, onSave, onUnmerge, onClear, onBatchSaved, onMove }) {
+function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false, onClose, onSave, onUnmerge, onClear, onBatchSaved, onMove }: {
+  slot: Slot; slotIdx: number; folha: BinderFolha; ficharioId: string; isOwner: boolean; isExcess?: boolean; onClose: () => void
+  onSave: (slotIdx: number, slot: Slot) => Promise<string | null | undefined>; onUnmerge: (slotIdx: number) => void
+  onClear: (slotIdx: number) => Promise<string | null | undefined> // mensagem de erro, ou null se esvaziou
+  onBatchSaved?: () => void; onMove?: (() => void) | null
+}) {
   const { session } = useAuth()
   const [imageUrl, setImageUrl] = useState(slot.image_url ?? '')
   const [collection, setCollection] = useState(slot.collection ?? '')
@@ -81,12 +98,12 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
   const [rarity, setRarity] = useState(slot.rarity ?? '')
   const [notes, setNotes] = useState(slot.notes ?? '')
   const [quantity, setQuantity] = useState(String(slot.quantity ?? 1))
-  const [pokemonName, setPokemonName] = useState(pokemonById.get(slot.pokemon_id) ?? '')
+  const [pokemonName, setPokemonName] = useState(pokemonById.get(slot.pokemon_id ?? 0) ?? '')
   const physical = usePhysicalCard(slot)
   const [tcgdexId, setTcgdexId] = useState(tcgdexRefOf(slot))
   const [manualValue, setManualValue] = useState(slot.manual_value_brl != null ? String(slot.manual_value_brl) : '')
   const [reading, setReading] = useState('') // '' | 'lendo' | 'ok' | 'falhou'
-  const [marketPrice, setMarketPrice] = useState(null)
+  const [marketPrice, setMarketPrice] = useState<number | null>(null)
 
   useEffect(() => {
     setMarketPrice(null)
@@ -102,7 +119,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
   // Cada leitura ganha um número: se outra foto for enviada (ou o formulário fechar), a resposta antiga é ignorada
   const readSeq = useRef(0)
   useEffect(() => () => { readSeq.current++ }, [])
-  async function readCard(file) {
+  async function readCard(file: File) {
     const seq = ++readSeq.current
     setReading('lendo')
     setTcgdexId(null) // foto nova: o id da carta anterior não vale mais
@@ -117,7 +134,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
       if (d.language) setLanguage(d.language)
       if (d.rarity) setRarity(d.rarity)
       if (d.notes) setNotes(n => n || d.notes)
-      if (d.pokemonId && pokemonById.has(d.pokemonId)) setPokemonName(pokemonById.get(d.pokemonId))
+      if (d.pokemonId && pokemonById.has(d.pokemonId)) setPokemonName(pokemonById.get(d.pokemonId) ?? '')
       setTcgdexId(d.tcgdexId ?? found.id)
       setReading('ok')
     } catch {
@@ -127,20 +144,20 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const [removedPath, setRemovedPath] = useState(null) // imagem a apagar do Storage só depois de salvar
+  const [removedPath, setRemovedPath] = useState<string | null>(null) // imagem a apagar do Storage só depois de salvar
   const [zoomOpen, setZoomOpen] = useState(false)
-  const fileRef = useRef(null)
-  const isMerged = slot.colspan > 1 || slot.rowspan > 1
+  const fileRef = useRef<HTMLInputElement>(null)
+  const isMerged = (slot.colspan ?? 1) > 1 || (slot.rowspan ?? 1) > 1
 
   // TCGdex search
   const [showTcg, setShowTcg] = useState(false)
   const [tcgText, setTcgText] = useState('')
-  const [tcgResults, setTcgResults] = useState([])
+  const [tcgResults, setTcgResults] = useState<CardResult[]>([])
   const [tcgStatus, setTcgStatus] = useState('idle')
-  const [applyingCard, setApplyingCard] = useState(null)
+  const [applyingCard, setApplyingCard] = useState<string | null>(null)
   const [showCamera, setShowCamera] = useState(false)
-  const [expandedCard, setExpandedCard] = useState(null)
-  const [variants, setVariants] = useState([])
+  const [expandedCard, setExpandedCard] = useState<CardResult | null>(null)
+  const [variants, setVariants] = useState<CardVariant<CardResult>[]>([])
   const [loadingVariants, setLoadingVariants] = useState(false)
 
   const tcgQuery = parseCardNumber(tcgText)
@@ -152,7 +169,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     setTcgStatus('loading')
     const timer = setTimeout(async () => {
       try {
-        const found = tcgQuery ? await findCardsByNumber(tcgQuery) : await findCardsByName(tcgNameSearch)
+        const found = tcgQuery ? await findCardsByNumber(tcgQuery) : await findCardsByName(tcgNameSearch as string)
         if (!cancelled) { setTcgResults(found); setTcgStatus('done') }
       } catch {
         if (!cancelled) setTcgStatus('error')
@@ -161,7 +178,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     return () => { cancelled = true; clearTimeout(timer) }
   }, [tcgQuery?.number, tcgQuery?.total, tcgNameSearch])
 
-  async function applyCard(card) {
+  async function applyCard(card: CardInput) {
     setApplyingCard(card.id)
     try {
       const details = await getCardDetails(card)
@@ -170,7 +187,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
       if (details.language) setLanguage(details.language)
       if (details.rarity) setRarity(details.rarity)
       if (details.notes) setNotes(details.notes)
-      if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId))
+      if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId) ?? '')
       if (details.tcgdexId) setTcgdexId(details.tcgdexId)
       setShowTcg(false); setTcgText(''); setTcgResults([])
       setExpandedCard(null)
@@ -179,7 +196,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     }
   }
 
-  async function expandCard(card) {
+  async function expandCard(card: CardResult) {
     if (expandedCard?.id === card.id) { setExpandedCard(null); return }
     setExpandedCard(card)
     setVariants([])
@@ -191,14 +208,14 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     }
   }
 
-  async function handleFileChange(e) {
-    const file = e.target.files[0]
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
     if (!file) return
     setUploading(true)
     setSaveError('')
     try {
       const ext = file.name.split('.').pop()
-      const path = `${session.user.id}/${ficharioId}/${folha.id}/${slotIdx}.${ext}`
+      const path = `${session?.user.id}/${ficharioId}/${folha.id}/${slotIdx}.${ext}`
       const { error } = await supabase.storage.from('slot-images').upload(path, file, { upsert: true })
       if (error) {
         setSaveError(`Erro no upload: ${error.message}`)
@@ -213,12 +230,12 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
     }
   }
 
-  async function handleSave(e) {
+  async function handleSave(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
     setSaveError('')
     if (manualValue !== '' && !(Number(manualValue) >= 0 && Number(manualValue) <= 100000)) { setSaving(false); setSaveError('Informe um valor entre R$ 0 e R$ 100.000 (ex: 12,50).'); return }
-    const extra = { tcgdex_id: tcgdexId || null, manual_value_brl: manualValue === '' ? null : Math.round(Number(manualValue) * 100) / 100 }
+    const extra: Partial<Slot> = { tcgdex_id: tcgdexId || null, manual_value_brl: manualValue === '' ? null : Math.round(Number(manualValue) * 100) / 100 }
     if (isExcess) {
       const qty = Number(quantity)
       if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QUANTITY) {
@@ -246,7 +263,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
       rarity: rarity || null,
       notes: notes || null,
       ...extra,
-    })
+    } as Slot)
     setSaving(false)
     if (err) { setSaveError(`Não foi possível salvar. ${err}`); return }
     if (removedPath) await supabase.storage.from('slot-images').remove([removedPath])
@@ -277,15 +294,15 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
         <form onSubmit={handleSave} className="px-6 py-4 flex flex-col gap-4">
           {slot.reserved && (
             <div className="flex items-center gap-3 rounded-xl border border-dashed border-violet-300 bg-violet-50/60 px-3 py-2 text-sm text-violet-800 dark:border-violet-400/40 dark:bg-violet-500/10 dark:text-violet-200">
-              {reservedImage(slot.reserved) && <img src={reservedImage(slot.reserved)} alt="" className="w-8 aspect-[63/88] object-contain opacity-60 grayscale shrink-0" />}
+              {reservedImage(slot.reserved) && <img src={reservedImage(slot.reserved) ?? undefined} alt="" className="w-8 aspect-[63/88] object-contain opacity-60 grayscale shrink-0" />}
               <span className="flex-1 min-w-0">Espaço reservado para <strong>{reservedLabel(slot.reserved)}</strong></span>
               {isOwner && slot.reserved.tcgdex_id && !imageUrl && (
-                <button type="button" onClick={() => applyCard(reservedCard(slot.reserved))} disabled={!!applyingCard} className="shrink-0 text-xs font-semibold text-violet-700 underline disabled:opacity-50 dark:text-violet-300">
+                <button type="button" onClick={() => slot.reserved && applyCard(reservedCard(slot.reserved))} disabled={!!applyingCard} className="shrink-0 text-xs font-semibold text-violet-700 underline disabled:opacity-50 dark:text-violet-300">
                   {applyingCard ? '…' : 'Usar esta carta'}
                 </button>
               )}
               {isOwner && slot.reserved.pokemon_id && !imageUrl && (
-                <button type="button" onClick={() => { setTcgText(slot.reserved.name); setShowTcg(true) }} className="shrink-0 text-xs font-semibold text-violet-700 underline dark:text-violet-300">
+                <button type="button" onClick={() => { setTcgText(slot.reserved?.name ?? ''); setShowTcg(true) }} className="shrink-0 text-xs font-semibold text-violet-700 underline dark:text-violet-300">
                   Buscar cartas
                 </button>
               )}
@@ -322,7 +339,7 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
                     if (details.language) setLanguage(details.language)
                     if (details.rarity) setRarity(details.rarity)
                     if (details.notes) setNotes(details.notes)
-                    if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId))
+                    if (details.pokemonId && pokemonById.has(details.pokemonId)) setPokemonName(pokemonById.get(details.pokemonId) ?? '')
                     if (details.tcgdexId) setTcgdexId(details.tcgdexId)
                     setShowCamera(false)
                   }}
@@ -488,13 +505,13 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
                     <datalist id="slot-pokemon-list">{POKEMON_OPTIONS}</datalist>
                   </>
                 ) : (
-                  <p className="text-sm text-gray-600 dark:text-gray-300">{pokemonById.get(slot.pokemon_id) ?? '—'}</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{pokemonById.get(slot.pokemon_id ?? 0) ?? '—'}</p>
                 )}
               </div>
               <div>
                 <label htmlFor="slot-quantity" className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Quantidade</label>
                 {isOwner ? (
-                  <input id="slot-quantity" type="number" min="1" max={MAX_QUANTITY} value={quantity} onChange={e => setQuantity(e.target.value)} onWheel={e => e.target.blur()}
+                  <input id="slot-quantity" type="number" min="1" max={MAX_QUANTITY} value={quantity} onChange={e => setQuantity(e.target.value)} onWheel={e => e.currentTarget.blur()}
                     className="w-20 border border-gray-200 rounded-lg px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:focus:ring-violet-500/40" />
                 ) : (
                   <p className="text-sm text-gray-600 dark:text-gray-300">{slot.quantity ?? 1}</p>
@@ -579,17 +596,18 @@ function SlotModal({ slot, slotIdx, folha, ficharioId, isOwner, isExcess = false
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
+// ficharioId vem da rota /ficharios/:id ou da ExcessoPage (o Excesso do usuário)
+export default function FicharioDetailPage({ ficharioId: idProp }: { ficharioId?: string } = {}) {
   const params = useParams()
-  const id = idProp ?? params.id
+  const id = (idProp ?? params.id) as string // a rota sempre tem :id (ou vem do Excesso)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const mode = searchParams.get('mode') || (window.matchMedia('(max-width: 767px)').matches ? 'mobile' : 'pc')
+  const mode: Mode = searchParams.get('mode') === 'mobile' || (!searchParams.get('mode') && window.matchMedia('(max-width: 767px)').matches) ? 'mobile' : 'pc'
   const isPC = mode !== 'mobile'
   const { session, loading: authLoading } = useAuth()
 
-  const [fichario, setFichario] = useState(null)
-  const [folhas, setFolhas] = useState([])
+  const [fichario, setFichario] = useState<Fichario | null>(null)
+  const [folhas, setFolhas] = useState<BinderFolha[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -600,9 +618,9 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const [currentPage, setCurrentPage] = useState(1)
   const [mergeMode, setMergeMode] = useState(false)
   const [unmergeMode, setUnmergeMode] = useState(false)
-  const [selFolhaIdx, setSelFolhaIdx] = useState(null)
-  const [selected, setSelected] = useState([])
-  const [openSlot, setOpenSlot] = useState(null) // { fi, idx }
+  const [selFolhaIdx, setSelFolhaIdx] = useState<number | null>(null)
+  const [selected, setSelected] = useState<number[]>([])
+  const [openSlot, setOpenSlot] = useState<{ fi: number; idx: number; prefill?: CardDetails } | null>(null)
   const [copied, setCopied] = useState(false)
   const [editingName, setEditingName] = useState(false)
   const [nameInput, setNameInput] = useState('')
@@ -612,10 +630,10 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const isInternal = isInternalName(fichario?.name)
   const isExcess = fichario?.name === EXCESSO
   const canRename = isOwner && !isInternal
-  const [ownerName, setOwnerName] = useState(null)
+  const [ownerName, setOwnerName] = useState<string | null>(null)
   const displayName = isPokedex ? 'Pokédex' : !isInternal
-    ? fichario?.name
-    : (isExcess && !isOwner && ownerName) ? `Excesso de ${ownerName}` : (INTERNAL_LABELS[fichario?.name] ?? 'Fichário')
+    ? fichario?.name ?? ''
+    : (isExcess && !isOwner && ownerName) ? `Excesso de ${ownerName}` : (INTERNAL_LABELS[fichario?.name ?? ''] ?? 'Fichário')
   const cols = fichario?.cols ?? 3
   const rows = fichario?.rows ?? 3
   const perView = isPC ? 2 : 1
@@ -628,8 +646,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   // Mede a área disponível para encaixar as folhas sem rolagem
   const [area, setArea] = useState({ w: 0, h: 0 })
-  const areaObserver = useRef(null)
-  const areaRef = useCallback(el => {
+  const areaObserver = useRef<ResizeObserver | null>(null)
+  const areaRef = useCallback((el: HTMLElement | null) => {
     areaObserver.current?.disconnect()
     if (!el) return
     // Mede já ao montar: o ResizeObserver pode demorar (aba em segundo plano) e, sem medida, as cartas
@@ -675,7 +693,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       if (cancelled) return
       if (!pages) { setNotFound(true); return }
       setFichario(fich)
-      setFolhas(pages)
+      // Folhas numeradas da Pokédex não têm id/position, mas só as extras são gravadas (a Pokédex é só leitura)
+      setFolhas(pages as BinderFolha[])
       // Nome do dono para visitantes logados ("Excesso de <nome>"); profiles só é legível por quem está logado
       if (fich.name === EXCESSO && session?.user && fich.user_id !== session.user.id) {
         const { data: prof } = await supabase.from('profiles').select('display_name').eq('id', fich.user_id).maybeSingle()
@@ -691,14 +710,14 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const visibility = useFicharioVisibility({
     ficharioId: fichario?.id,
     isPublic: !!fichario?.is_public,
-    onSaved: isPublic => setFichario(prev => ({ ...prev, is_public: isPublic })),
+    onSaved: isPublic => setFichario(prev => (prev ? { ...prev, is_public: isPublic } : prev)),
     nome: isExcess ? 'seu Excesso' : 'este fichário',
   })
 
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
-  const [dragging, setDragging] = useState(null) // PC: { fi, idx } da carta sendo arrastada
-  const [moving, setMoving] = useState(null) // { fi, idx, key? } → janela "Mover para…"
+  const [dragging, setDragging] = useState<{ fi: number; idx: number } | null>(null) // PC: { fi, idx } da carta sendo arrastada
+  const [moving, setMoving] = useState<{ fi: number; idx: number; key?: string } | null>(null) // { fi, idx, key? } → janela "Mover para…"
   const [deletingFichario, setDeletingFichario] = useState(false)
   const [deleteFicharioError, setDeleteFicharioError] = useState('')
 
@@ -718,12 +737,12 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   }
 
   function startRename() {
-    setNameInput(fichario.name)
+    setNameInput(fichario?.name ?? '')
     setEditingName(true)
   }
 
   // Aviso temporário na tela para ações que não foram salvas
-  function flash(msg) {
+  function flash(msg: string) {
     setDeleteMsg(msg)
     setTimeout(() => setDeleteMsg(''), 4000)
   }
@@ -731,13 +750,13 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   async function commitRename() {
     const trimmed = nameInput.trim()
     setEditingName(false)
-    if (!trimmed || trimmed === fichario.name) return
+    if (!trimmed || trimmed === fichario?.name) return
     const { data, error } = await supabase.from('ficharios').update({ name: trimmed }).eq('id', id).select('name')
     if (error || !data?.length) { flash(`Não foi possível renomear. ${error?.message ?? ''}`); return }
-    setFichario(prev => ({ ...prev, name: data[0].name }))
+    setFichario(prev => (prev ? { ...prev, name: data[0].name } : prev))
   }
 
-  function handleRenameKeyDown(e) {
+  function handleRenameKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter') commitRename()
     if (e.key === 'Escape') setEditingName(false)
   }
@@ -748,13 +767,13 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     const position = folhas.reduce((max, f) => Math.max(max, f.position), -1) + 1
     const { data, error } = await tracked(() => supabase
       .from('folhas')
-      .insert({ fichario_id: id, position, slots: makeSlots(cols, rows) })
+      .insert({ fichario_id: id as string, position, slots: asJson(makeSlots(cols, rows)) })
       .select('id, position, slots')
       .single())
     setAddingFolha(false)
     if (error || !data) { flash(`Não foi possível adicionar a folha. ${error?.message ?? ''}`); return null }
     setFolhas(prev => {
-      const next = [...prev, data]
+      const next = [...prev, { ...data, slots: slotsOf(data.slots) }]
       setCurrentPage(Math.ceil(next.length / perView))
       return next
     })
@@ -763,7 +782,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   // Busca do menu no Excesso: a carta escolhida vai para o primeiro espaço vazio (cria folha se precisar)
   // e o espaço abre já preenchido, para ajustar a quantidade e salvar
-  async function addCardToExcess(prefill) {
+  async function addCardToExcess(prefill: CardDetails) {
     if (filters.active) filters.clear()
     let fi = -1
     let idx = -1
@@ -785,10 +804,10 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   // Valor do fichário: soma de cada espaço com carta (manual ou preço de mercado) × quantidade
   // Sem tcgdex_id salvo, usa o id lido da imagem oficial da TCGdex
-  const valuedSlots = isPokedex ? [] : folhas.flatMap(f => f.slots.filter(sl => sl && (tcgdexRefOf(sl) || sl.manual_value_brl != null)))
+  const valuedSlots = isPokedex ? [] : folhas.flatMap(f => f.slots.filter((sl): sl is Slot => !!sl && (!!tcgdexRefOf(sl) || sl.manual_value_brl != null)))
     .map(sl => ({ tcgdex_id: tcgdexRefOf(sl), manual_value_brl: sl.manual_value_brl, quantity: isExcess ? (sl.quantity ?? 1) : 1 }))
   const valueKey = valuedSlots.map(v => `${v.tcgdex_id}:${v.manual_value_brl}:${v.quantity}`).join('|')
-  const [binderValue, setBinderValue] = useState(null)
+  const [binderValue, setBinderValue] = useState<{ total: number; semPreco: number } | null>(null)
   useEffect(() => {
     if (!valuedSlots.length) { setBinderValue(null); return }
     let cancelled = false
@@ -807,17 +826,17 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   // Gravações em andamento: a releitura automática não roda durante elas e descarta o que leu se uma começou no meio
   const writing = useRef(0)
   const writeSeq = useRef(0)
-  async function tracked(write) {
+  async function tracked<T>(write: () => PromiseLike<T>): Promise<T> {
     writing.current++
     writeSeq.current++
     try { return await write() } finally { writing.current-- }
   }
 
   // Grava otimista e, se o banco recusar, volta a folha ao estado anterior. Devolve a mensagem de erro ou null.
-  async function updateSlots(folha, newSlots) {
+  async function updateSlots(folha: BinderFolha, newSlots: SlotList): Promise<string | null> {
     return tracked(async () => {
       setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: newSlots } : f))
-      const { data, error } = await supabase.from('folhas').update(pageUpdate(newSlots, folha)).eq('id', folha.id).select('id')
+      const { data, error } = await supabase.from('folhas').update(toRow(pageUpdate(newSlots, folha))).eq('id', folha.id).select('id')
       if (!error && data?.length) { notifyCollectionChanged(); return null } // outras abas releem na hora
       setFolhas(prev => prev.map(f => f.id === folha.id ? { ...f, slots: folha.slots } : f))
       const msg = error?.code === 'PGRST204' ? 'O banco ainda não foi atualizado para registrar compras.' : error?.message ?? 'O banco não confirmou a alteração.'
@@ -827,14 +846,14 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   }
 
   // Releitura a cada 15 s: pega cartas colocadas em outra aba/aparelho (ou pelas Trocas) sem recarregar a página
-  async function refreshFolhas({ isStale }) {
-    if (writing.current > 0) return
+  async function refreshFolhas({ isStale }: { isStale: () => boolean }) {
+    if (writing.current > 0 || !fichario) return
     const seq = writeSeq.current
     const data = await loadBinderPages(fichario, session?.user?.id)
     // A tela já tem uma versão mais nova, trocou de fichário ou entrou em edição enquanto lia
     if (writing.current > 0 || seq !== writeSeq.current || isStale()) return
     if (!data) { setNotFound(true); return }
-    setFolhas(prev => keepIfSame(prev, data))
+    setFolhas(prev => keepIfSame(prev, data as BinderFolha[]))
   }
   useAutoRefresh(refreshFolhas, {
     key: id,
@@ -847,7 +866,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   const canMove = isOwner && !isPokedex
   const moveDestinations = useMoveDestinations(session?.user?.id, fichario, canMove && (!!dragging || !!moving))
 
-  function handleMoved({ label, merged, sourceKeepsCard }) {
+  function handleMoved({ label, merged, sourceKeepsCard }: { label: string; merged: boolean; sourceKeepsCard: boolean }) {
     setMoving(null)
     flash(`Carta movida para ${label}${merged ? ' (somada na quantidade)' : ''}${sourceKeepsCard ? '. Aqui ficou uma cópia a menos.' : '.'}`)
     refreshFolhas({ isStale: () => false }).catch(() => {}) // se falhar, a releitura automática pega depois
@@ -860,7 +879,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     refreshFolhas({ isStale: () => false }).catch(() => {})
   }
 
-  function handleSlotClick(fi, idx) {
+  function handleSlotClick(fi: number, idx: number) {
     const slot = folhas[fi]?.slots[idx]
     if (!slot || (isPokedex && !slot.image_url)) return
 
@@ -872,7 +891,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     }
 
     if (unmergeMode && isOwner) {
-      const isMerged = slot.colspan > 1 || slot.rowspan > 1
+      const isMerged = (slot.colspan ?? 1) > 1 || (slot.rowspan ?? 1) > 1
       if (isMerged) handleUnmerge(fi, idx)
       return
     }
@@ -880,18 +899,18 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     setOpenSlot({ fi, idx })
   }
 
-  async function handleSaveSlot(fi, idx, updatedSlot) {
+  async function handleSaveSlot(fi: number, idx: number, updatedSlot: Slot) {
     const folha = folhas[fi]
     if (!folha) return
     const previous = folha.slots[idx]
-    const identity = slot => tcgdexRefOf(slot) || slot?.image_url
+    const identity = (slot: Slot | null) => tcgdexRefOf(slot) || slot?.image_url
     const added = !previous?.occupied || identity(previous) !== identity(updatedSlot)
-    const added_at = added ? new Date().toISOString() : previous.added_at
+    const added_at = added ? new Date().toISOString() : previous?.added_at
     const newSlots = folha.slots.map((s, i) => i === idx ? { ...(s ?? makeSlot()), ...updatedSlot, added_at } : s)
     return updateSlots(folha, newSlots)
   }
 
-  async function handleClearSlot(fi, idx) {
+  async function handleClearSlot(fi: number, idx: number) {
     const folha = folhas[fi]
     if (!folha) return null
     const slots = folha.slots
@@ -907,7 +926,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     return err
   }
 
-  function handleUnmerge(fi, masterIdx) {
+  function handleUnmerge(fi: number, masterIdx: number) {
     const folha = folhas[fi]
     if (!folha) return
     const slots = folha.slots
@@ -917,7 +936,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     const newSlots = slots.map((s, i) => {
       if (i === masterIdx) return makeSlot()
       const [r, c] = toRC(i, cols)
-      if (r >= masterR && r < masterR + master.rowspan && c >= masterC && c < masterC + master.colspan)
+      if (r >= masterR && r < masterR + (master.rowspan ?? 1) && c >= masterC && c < masterC + (master.colspan ?? 1))
         return makeSlot()
       return s
     })
@@ -925,7 +944,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   }
 
   function handleConfirmMerge() {
-    const folha = folhas[selFolhaIdx]
+    const folha = selFolhaIdx == null ? undefined : folhas[selFolhaIdx]
     if (!folha || !rectValid) return
     const slots = folha.slots
     const result = validateRect(selected, cols)
@@ -952,12 +971,12 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
     setUnmergeMode(false)
   }
 
-  function isFolhaEmpty(s) {
+  function isFolhaEmpty(s: SlotList) {
     // Folha só com reservas do modelo não é vazia: excluí-la apagaria as reservas sem aviso
     return s.every(slot => slot === null || (!slot.occupied && !slot.image_url && !slot.collection && !slot.language && !slot.rarity && !slot.notes && !slot.reserved))
   }
 
-  async function handleDeleteFolha(fi) {
+  async function handleDeleteFolha(fi: number) {
     const folha = folhas[fi]
     if (!folha) return
     if (!isFolhaEmpty(folha.slots)) {
@@ -987,7 +1006,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-xl bg-violet-600 text-white font-semibold dark:bg-violet-500">Tentar de novo</button>
     </div>
   )
-  if (notFound) return (
+  if (notFound || !fichario) return (
     <div className="min-h-full flex flex-col items-center justify-center gap-4 bg-por-do-sol">
       <p className="text-gray-500 dark:text-gray-400">Fichário não encontrado.</p>
       <button onClick={() => navigate(`/ficharios?mode=${mode}`)} className="text-violet-600 font-semibold dark:text-violet-400">← Voltar</button>
@@ -995,17 +1014,18 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
   )
 
   const openFolha = openSlot ? folhas[openSlot.fi] : null
-  const baseSlot = openFolha ? openFolha.slots[openSlot.idx] : null
+  const baseSlot = openFolha && openSlot ? openFolha.slots[openSlot.idx] : null
   // Carta vinda da busca do menu: abre o espaço preenchido (só é gravado ao salvar)
-  const openSlotData = baseSlot && openSlot.prefill ? {
+  const prefill = openSlot?.prefill
+  const openSlotData = baseSlot && prefill ? {
     ...baseSlot,
-    tcgdex_id: openSlot.prefill.tcgdexId ?? null,
-    image_url: openSlot.prefill.image_url ?? null,
-    collection: openSlot.prefill.collection ?? null,
-    language: openSlot.prefill.language ?? null,
-    rarity: openSlot.prefill.rarity ?? null,
-    notes: openSlot.prefill.notes ?? null,
-    pokemon_id: openSlot.prefill.pokemonId ?? null,
+    tcgdex_id: prefill.tcgdexId ?? null,
+    image_url: prefill.image_url ?? null,
+    collection: prefill.collection ?? null,
+    language: prefill.language ?? null,
+    rarity: prefill.rarity ?? null,
+    notes: prefill.notes ?? null,
+    pokemon_id: prefill.pokemonId ?? null,
   } : baseSlot
 
   // ── Reusable sub-elements ─────────────────────────────────────────────────
@@ -1052,7 +1072,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
 
   const gridStyle = { gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridTemplateRows: `repeat(${rows}, ${cardH}px)`, gap: `${GAP}px` }
 
-  function renderFolha(fi, side) {
+  function renderFolha(fi: number, side: 'left' | 'right' | 'single') {
     const folha = filters.pages[fi]
     // Lado direito sem folha (quantidade ímpar): página em branco, só para fechar o visual
     if (!folha) return (
@@ -1073,13 +1093,13 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         <div className="grid" style={gridStyle}>
           {folha.slots.map((slot, idx) => {
             if (slot === null) return null
-            const isMerged = slot.colspan > 1 || slot.rowspan > 1
+            const isMerged = (slot.colspan ?? 1) > 1 || (slot.rowspan ?? 1) > 1
             const isSelected = selFolhaIdx === fi && selected.includes(idx)
             const hasImage = !!slot.image_url
             const isOccupied = slot.occupied
             // PC: carta pode ser arrastada para o painel de destinos (fora dos modos de mesclar)
             const draggable = isPC && canMove && (hasImage || isOccupied) && !mergeMode && !unmergeMode
-            const origin = filters.active ? slot.source : { fi, idx }
+            const origin = filters.active ? (slot as FilteredSlot).source : { fi, idx }
 
             // O arrastar fica num div em volta: o Firefox não arrasta <button>
             return (
@@ -1092,8 +1112,8 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
                 onDragEnd={draggable ? () => setDragging(null) : undefined}
               >
               <button
-                aria-label={filters.active ? `Folha ${slot.source.fi + 1}, espaço ${slot.source.idx + 1}` : undefined}
-                onClick={() => filters.active ? handleSlotClick(slot.source.fi, slot.source.idx) : handleSlotClick(fi, idx)}
+                aria-label={filters.active ? `Folha ${(slot as FilteredSlot).source.fi + 1}, espaço ${(slot as FilteredSlot).source.idx + 1}` : undefined}
+                onClick={() => filters.active ? handleSlotClick((slot as FilteredSlot).source.fi, (slot as FilteredSlot).source.idx) : handleSlotClick(fi, idx)}
                 className={[
                   'absolute inset-0 w-full h-full rounded-lg border-2 transition-all overflow-hidden',
                   hasImage ? 'bolso-fichario border-transparent'
@@ -1108,11 +1128,11 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
               >
                 {hasImage ? (
                   // Pokédex: Pokémon que falta aparece como a reserva de modelo (carta genérica apagada)
-                  <img src={slot.image_url} alt={slot.name ?? ''} draggable={false} className={`absolute inset-0 w-full h-full object-contain ${isPokedex && !isOccupied ? 'opacity-35 grayscale' : ''}`} />
+                  <img src={slot.image_url ?? undefined} alt={slot.name ?? ''} draggable={false} className={`absolute inset-0 w-full h-full object-contain ${isPokedex && !isOccupied ? 'opacity-35 grayscale' : ''}`} />
                 ) : slot.reserved ? (
                   // Reservado: apagado enquanto vazio; marcado (sem foto) mostra a carta genérica mais forte
                   <>
-                    {reservedImage(slot.reserved) && <img src={reservedImage(slot.reserved)} alt="" loading="lazy" className={`absolute inset-0 w-full h-full object-contain ${isOccupied ? 'opacity-80' : 'opacity-35 grayscale'}`} />}
+                    {reservedImage(slot.reserved) && <img src={reservedImage(slot.reserved) ?? undefined} alt="" loading="lazy" className={`absolute inset-0 w-full h-full object-contain ${isOccupied ? 'opacity-80' : 'opacity-35 grayscale'}`} />}
                     <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] leading-tight px-1 py-0.5 truncate">{reservedLabel(slot.reserved)}</span>
                     <span className="sr-only">{isOccupied ? 'Carta sem foto' : 'Espaço reservado vazio'}</span>
                   </>
@@ -1157,12 +1177,12 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
           className="px-2 sm:px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">
           ◀ Anterior
         </button>
-        <form onSubmit={e => { e.preventDefault(); const v = parseInt(e.target.elements.p.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }} className="flex items-center gap-2">
+        <form onSubmit={e => { e.preventDefault(); const v = parseInt((e.currentTarget.elements.namedItem('p') as HTMLInputElement).value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }} className="flex items-center gap-2">
           <span className="text-sm text-gray-500 dark:text-gray-400">{isPC ? 'Páginas' : ''}</span>
           <input name="p" aria-label="Página" type="number" min="1" max={totalPages} value={page} key={page}
             onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(v) }}
             onBlur={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setCurrentPage(Math.min(Math.max(v, 1), totalPages)) }}
-            onWheel={e => e.target.blur()}
+            onWheel={e => e.currentTarget.blur()}
             className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-200 shadow-sm bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-violet-500/40" />
           <span className="text-sm text-gray-500 dark:text-gray-400">de {totalPages}</span>
         </form>
@@ -1253,15 +1273,15 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       )}
       <ConfirmDialog {...visibility.dialogProps} />
       {duplicating && (
-        <DuplicateFormatDialog fichario={fichario} userId={session.user.id} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
+        <DuplicateFormatDialog fichario={fichario} userId={session?.user.id ?? ''} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
       )}
       {dragging && canMove && (
         <MoveDropPanel {...moveDestinations} onDrop={d => { setMoving({ ...dragging, key: d.key }); setDragging(null) }} />
       )}
       {moving && folhas[moving.fi]?.slots[moving.idx] && (
         <MoveCardDialog
-          userId={session.user.id} sourceFichario={fichario}
-          sourcePageId={folhas[moving.fi].id} sourceIdx={moving.idx} slot={folhas[moving.fi].slots[moving.idx]}
+          userId={session?.user.id ?? ''} sourceFichario={fichario}
+          sourcePageId={folhas[moving.fi].id} sourceIdx={moving.idx} slot={folhas[moving.fi].slots[moving.idx] as Slot}
           destinations={moveDestinations.destinations} destError={moveDestinations.error} initialKey={moving.key}
           onMoved={handleMoved} onClose={() => setMoving(null)}
         />
@@ -1279,7 +1299,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         onCancel={() => setConfirmDelete(false)}
       />
       {isPokedex && openSlotData?.image_url && <CardZoomViewer src={openSlotData.image_url} alt={openSlotData.name} onClose={() => setOpenSlot(null)} />}
-      {!isPokedex && openSlotData && (
+      {!isPokedex && openSlotData && openSlot && openFolha && (
         <SlotModal
           slot={openSlotData}
           slotIdx={openSlot.idx}
@@ -1367,15 +1387,15 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
       )}
       <ConfirmDialog {...visibility.dialogProps} />
       {duplicating && (
-        <DuplicateFormatDialog fichario={fichario} userId={session.user.id} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
+        <DuplicateFormatDialog fichario={fichario} userId={session?.user.id ?? ''} mode={mode} displayName={displayName} onClose={() => setDuplicating(false)} />
       )}
       {dragging && canMove && (
         <MoveDropPanel {...moveDestinations} onDrop={d => { setMoving({ ...dragging, key: d.key }); setDragging(null) }} />
       )}
       {moving && folhas[moving.fi]?.slots[moving.idx] && (
         <MoveCardDialog
-          userId={session.user.id} sourceFichario={fichario}
-          sourcePageId={folhas[moving.fi].id} sourceIdx={moving.idx} slot={folhas[moving.fi].slots[moving.idx]}
+          userId={session?.user.id ?? ''} sourceFichario={fichario}
+          sourcePageId={folhas[moving.fi].id} sourceIdx={moving.idx} slot={folhas[moving.fi].slots[moving.idx] as Slot}
           destinations={moveDestinations.destinations} destError={moveDestinations.error} initialKey={moving.key}
           onMoved={handleMoved} onClose={() => setMoving(null)}
         />
@@ -1393,7 +1413,7 @@ export default function FicharioDetailPage({ ficharioId: idProp } = {}) {
         onCancel={() => setConfirmDelete(false)}
       />
       {isPokedex && openSlotData?.image_url && <CardZoomViewer src={openSlotData.image_url} alt={openSlotData.name} onClose={() => setOpenSlot(null)} />}
-      {!isPokedex && openSlotData && (
+      {!isPokedex && openSlotData && openSlot && openFolha && (
         <SlotModal
           slot={openSlotData}
           slotIdx={openSlot.idx}

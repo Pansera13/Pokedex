@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 
 // Preferências da galeria guardadas por usuário no navegador (ex.: tamanho das cartas)
-export type UserSettings = Record<string, unknown>
+type GridSize = { cols?: number; rows?: number }
+export type UserSettings = { pc?: GridSize; mobile?: GridSize & { size?: number }; [key: string]: unknown }
 
 function getKey(userId: string | null | undefined): string {
   return `pokedex-settings-${userId}`

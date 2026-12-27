@@ -1,5 +1,5 @@
 {
-  // Migração para TypeScript em partes: .js/.jsx ainda são aceitos (allowJs) e não são checados (checkJs).
+  // Projeto 100% TypeScript: arquivo .js/.jsx novo em src não é aceito (allowJs desligado).
   // Os testes rodam direto no Node 24 (type stripping), por isso: imports relativos com extensão .ts,
   // `import type` para tipos (verbatimModuleSyntax) e só sintaxe apagável (sem enum/namespace).
   "compilerOptions": {
@@ -18,10 +18,7 @@
 
     "strict": true,
     "noFallthroughCasesInSwitch": true,
-    "noImplicitOverride": true,
-
-    "allowJs": true,
-    "checkJs": false
+    "noImplicitOverride": true
   },
   "include": ["src", "vite.config.ts"]
 }

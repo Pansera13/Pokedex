@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Market, Person, StoredTradeCard, Trade, TradeCard } from '../lib/trades.ts'
 import { useSearchParams } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { keepIfSame } from '../lib/collectionEvents'
 import { loadMarket, buildSuggestions, searchExcess, listTrades, respondTrade, cancelTrade, confirmTrade, markTradesSeen, TRADES_CHANGED } from '../lib/trades'
@@ -8,7 +9,11 @@ import { cardThumb } from '../lib/images'
 import TradeDialog from '../components/TradeDialog'
 
 const TABS = [['sugestoes', 'Sugestões'], ['recebidas', 'Recebidas'], ['enviadas', 'Enviadas']]
-const STATUS = {
+type MarketState = { status: 'loading' } | { status: 'error'; message: string } | ({ status: 'ok' } & Market)
+type TradesState = { status: 'loading' | 'ok' | 'error' | 'unavailable'; list: Trade[]; message?: string }
+type TradeAction = 'accept' | 'decline' | 'cancel' | 'confirm'
+
+const STATUS: Record<string, [string, string]> = {
   pending: ['Aguardando resposta', 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'],
   accepted: ['Aceita — falta confirmar', 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300'],
   completed: ['Troca concluída', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'],
@@ -16,9 +21,9 @@ const STATUS = {
   cancelled: ['Cancelada', 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400'],
 }
 const BTN = 'text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-50'
-const slotKey = c => `${c.folha_id}:${c.slot}`
+const slotKey = (c: { folha_id: string | null; slot: number | null }) => `${c.folha_id}:${c.slot}`
 
-function Thumbs({ cards, label }) {
+function Thumbs({ cards, label }: { cards: StoredTradeCard[]; label: string }) {
   return (
     <div className="min-w-0">
       <p className="text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">{label}</p>
@@ -39,7 +44,7 @@ function Thumbs({ cards, label }) {
 }
 
 // Uma proposta (recebida ou enviada) com as ações possíveis para mim
-function TradeCard({ trade, userId, onAction, busy }) {
+function TradeCard({ trade, userId, onAction, busy }: { trade: Trade; userId: string; onAction: (trade: Trade, action: TradeAction) => void; busy: boolean }) {
   const mine = trade.proposer_id === userId
   const other = mine ? trade.receiverName : trade.proposerName
   const iGive = mine ? trade.offer : trade.request
@@ -89,12 +94,14 @@ function TradeCard({ trade, userId, onAction, busy }) {
 }
 
 // Uma pessoa nas sugestões ou na busca
-function PersonRow({ person, have, want, haveLabel = 'Tem no Excesso (você quer)', onPropose }) {
+function PersonRow({ person, have, want, haveLabel = 'Tem no Excesso (você quer)', onPropose }: {
+  person: Person; have: TradeCard[]; want?: TradeCard[]; haveLabel?: string; onPropose: () => void
+}) {
   return (
     <li className="superficie-vidro rounded-2xl border border-white/80 px-4 py-3 backdrop-blur-md flex flex-col gap-3 dark:border-white/10">
       <div className="flex items-center gap-2">
         <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{person.name ?? 'Usuário'}</p>
-        {have.length > 0 && want?.length > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">combina nos dois sentidos</span>}
+        {have.length > 0 && (want?.length ?? 0) > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">combina nos dois sentidos</span>}
         <button type="button" onClick={onPropose} disabled={!person.excessPublic && !want?.length}
           className={`${BTN} ml-auto bg-violet-600 text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600`}>Propor troca</button>
       </div>
@@ -108,17 +115,17 @@ function PersonRow({ person, have, want, haveLabel = 'Tem no Excesso (você quer
 
 // /trocas: sugestões (cruzando Excesso × desejos), busca por Pokémon e propostas recebidas/enviadas
 export default function TradesPage() {
-  const { session } = useAuth()
+  const session = useSession()
   const userId = session.user.id
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = TABS.some(([k]) => k === searchParams.get('aba')) ? searchParams.get('aba') : 'sugestoes'
-  const [market, setMarket] = useState({ status: 'loading' })
-  const [trades, setTrades] = useState({ status: 'loading', list: [] })
+  const tab = TABS.some(([k]) => k === searchParams.get('aba')) ? searchParams.get('aba') as string : 'sugestoes'
+  const [market, setMarket] = useState<MarketState>({ status: 'loading' })
+  const [trades, setTrades] = useState<TradesState>({ status: 'loading', list: [] })
   const [search, setSearch] = useState('')
-  const [dialog, setDialog] = useState(null) // { person, theirCards, myCards }
-  const [busyId, setBusyId] = useState(null) // troca com ação em andamento
+  const [dialog, setDialog] = useState<{ person: Person; theirCards: TradeCard[]; myCards: TradeCard[] } | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null) // troca com ação em andamento
   const acting = useRef(false) // trava contra clique duplo antes do re-render
-  const flashTimer = useRef(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(flashTimer.current), [])
   const [notice, setNotice] = useState('')
 
@@ -127,21 +134,21 @@ export default function TradesPage() {
   const marketReq = useRef(0)
   const reloadTrades = useCallback(async () => {
     const n = ++tradesReq.current
-    let next
+    let next: TradesState
     try {
       const r = await listTrades(userId)
-      next = r.unavailable ? { status: 'unavailable', list: [] } : r.error ? { status: 'error', list: [], message: r.error } : { status: 'ok', list: r.trades }
-    } catch (err) { next = { status: 'error', list: [], message: err.message } }
+      next = 'unavailable' in r ? { status: 'unavailable', list: [] } : 'error' in r ? { status: 'error', list: [], message: r.error } : { status: 'ok', list: r.trades }
+    } catch (err) { next = { status: 'error', list: [], message: (err as Error).message } }
     if (n === tradesReq.current) setTrades(next)
   }, [userId])
 
   const reloadMarket = useCallback(async () => {
     const n = ++marketReq.current
-    let next
+    let next: MarketState
     try {
       const r = await loadMarket(userId)
-      next = r.error ? { status: 'error', message: r.error } : { status: 'ok', ...r }
-    } catch (err) { next = { status: 'error', message: err.message } }
+      next = 'error' in r ? { status: 'error', message: r.error } : { status: 'ok', ...r }
+    } catch (err) { next = { status: 'error', message: (err as Error).message } }
     if (n === marketReq.current) setMarket(next)
   }, [userId])
 
@@ -152,8 +159,8 @@ export default function TradesPage() {
   useAutoRefresh(async ({ isStale }) => {
     const n = ++tradesReq.current
     const r = await listTrades(userId)
-    if (r.error || r.unavailable || n !== tradesReq.current || isStale()) return
-    setTrades(prev => keepIfSame(prev, { status: 'ok', list: r.trades }))
+    if (!('trades' in r) || n !== tradesReq.current || isStale()) return
+    setTrades(prev => keepIfSame<TradesState>(prev, { status: 'ok', list: r.trades }))
   }, { key: userId, paused: !!dialog || !!busyId })
 
   // Abrir "Recebidas" zera as novas do contador do menu
@@ -170,25 +177,25 @@ export default function TradesPage() {
   const suggestions = useMemo(() => (market.status === 'ok' ? buildSuggestions(market) : []), [market])
   const results = useMemo(() => (market.status === 'ok' && search.trim().length >= 2 ? searchExcess(market, search) : null), [market, search])
 
-  function flash(msg) {
+  function flash(msg: string) {
     clearTimeout(flashTimer.current)
     setNotice(msg)
     flashTimer.current = setTimeout(() => setNotice(''), 4000)
   }
 
   // Abre a proposta já com as cartas que combinam marcadas (as dele que eu quero e as minhas que ele quer)
-  function openDialog(person, highlight = []) {
-    const hits = new Map(highlight.map(c => [slotKey(c), c.match ?? 'search']))
+  function openDialog(person: Person, highlight: TradeCard[] = []) {
+    const hits = new Map<string, TradeCard['match']>(highlight.map(c => [slotKey(c), c.match ?? 'search']))
     const theirCards = person.excess.map(c => (hits.has(slotKey(c)) ? { ...c, match: hits.get(slotKey(c)) } : c))
-      .sort((a, b) => !!b.match - !!a.match)
+      .sort((a, b) => Number(!!b.match) - Number(!!a.match))
     const sug = suggestions.find(s => s.person.id === person.id)
     const wants = new Map((sug?.theyWant ?? []).map(c => [slotKey(c), c.match]))
-    const myCards = market.myExcess.map(c => (wants.has(slotKey(c)) ? { ...c, match: wants.get(slotKey(c)) } : c))
-      .sort((a, b) => !!b.match - !!a.match)
+    const myCards = (market.status === 'ok' ? market.myExcess : []).map(c => (wants.has(slotKey(c)) ? { ...c, match: wants.get(slotKey(c)) } : c))
+      .sort((a, b) => Number(!!b.match) - Number(!!a.match))
     setDialog({ person, theirCards, myCards })
   }
 
-  async function onAction(trade, action) {
+  async function onAction(trade: Trade, action: TradeAction) {
     if (acting.current) return
     acting.current = true
     setBusyId(trade.id)
@@ -202,7 +209,7 @@ export default function TradesPage() {
       await reloadTrades() // os botões só voltam depois do status novo
       window.dispatchEvent(new Event(TRADES_CHANGED))
     } catch (err) {
-      flash(`Não foi possível. ${err.message}`)
+      flash(`Não foi possível. ${(err as Error).message}`)
     } finally {
       acting.current = false
       setBusyId(null)
@@ -211,7 +218,7 @@ export default function TradesPage() {
 
   const received = trades.list.filter(t => t.receiver_id === userId)
   const sent = trades.list.filter(t => t.proposer_id === userId)
-  const open = list => list.filter(t => t.status === 'pending' || t.status === 'accepted').length
+  const open = (list: Trade[]) => list.filter(t => t.status === 'pending' || t.status === 'accepted').length
 
   return (
     <div className="min-h-full bg-por-do-sol">

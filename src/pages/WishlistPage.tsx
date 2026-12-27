@@ -1,4 +1,5 @@
 import { copyPublicLink } from '../lib/publicLink'
+import type { WishlistItem } from '../lib/wishlist.ts'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -24,28 +25,28 @@ export default function WishlistPage() {
   const viewerId = session?.user?.id ?? null
   const isOwner = !!viewerId && userId === viewerId
 
-  const [items, setItems] = useState([])
-  const [settings, setSettings] = useState(null)
-  const [ownerName, setOwnerName] = useState(null)
+  const [items, setItems] = useState<WishlistItem[]>([])
+  const [settings, setSettings] = useState<{ id: string; is_public: boolean } | null>(null)
+  const [ownerName, setOwnerName] = useState<string | null>(null)
   const [status, setStatus] = useState('loading') // loading | ready | private | error
   const [notice, setNotice] = useState('')
-  const [zoomUrl, setZoomUrl] = useState(null)
-  const [pendingRemove, setPendingRemove] = useState(null)
+  const [zoomUrl, setZoomUrl] = useState<string | null>(null)
+  const [pendingRemove, setPendingRemove] = useState<WishlistItem | null>(null)
   const [removing, setRemoving] = useState(false)
-  const [editingNote, setEditingNote] = useState(null) // { id, text }
+  const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
 
-  const flashTimer = useRef(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const skipNoteSave = useRef(false) // Escape cancela: o blur que vem junto não grava
   useEffect(() => () => clearTimeout(flashTimer.current), [])
-  function flash(msg) {
+  function flash(msg: string) {
     clearTimeout(flashTimer.current)
     setNotice(msg)
     flashTimer.current = setTimeout(() => setNotice(''), 4000)
   }
 
   async function copyLink() {
-    if (!await copyPublicLink('desejos', userId)) return
+    if (!userId || !await copyPublicLink('desejos', userId)) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -64,8 +65,8 @@ export default function WishlistPage() {
       if (sErr || lErr) { setStatus('error'); return }
       // Sem configuração visível = lista privada (ou usuário inexistente) para quem não é o dono
       if (!isOwner && !s?.is_public) { setStatus('private'); return }
-      setSettings(s)
-      setItems(list)
+      setSettings(s ?? null)
+      setItems(list ?? [])
       setStatus('ready')
       if (!isOwner && viewerId) {
         const { data } = await supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle()
@@ -79,10 +80,11 @@ export default function WishlistPage() {
   useEffect(() => {
     if (!isOwner) return
     let cancelled = false
+    if (!userId) return
     const reload = () => listWishlist(userId).then(({ items: list, error }) => {
       if (cancelled) return
       if (error) flash(`Não foi possível atualizar a lista. ${error}`)
-      else setItems(list)
+      else setItems(list ?? [])
     })
     window.addEventListener(WISHLIST_CHANGED, reload)
     return () => { cancelled = true; window.removeEventListener(WISHLIST_CHANGED, reload) }
@@ -91,14 +93,15 @@ export default function WishlistPage() {
 
   // Relê a cada 15 s (sem aviso de erro); parado enquanto uma observação é editada ou uma remoção é confirmada
   useAutoRefresh(async ({ isStale }) => {
+    if (!userId) return
     const { items: list, error } = await listWishlist(userId)
-    if (!error && !isStale()) setItems(prev => keepIfSame(prev, list))
+    if (!error && list && !isStale()) setItems(prev => keepIfSame(prev, list))
   }, { enabled: !!userId, key: userId ?? '', paused: !!editingNote || !!pendingRemove })
 
   const visibility = useFicharioVisibility({
     ficharioId: isOwner ? settings?.id : null,
     isPublic: !!settings?.is_public,
-    onSaved: isPublic => setSettings(prev => ({ ...prev, is_public: isPublic })),
+    onSaved: isPublic => setSettings(prev => (prev ? { ...prev, is_public: isPublic } : prev)),
     nome: 'sua lista de desejos',
     feminino: true,
     table: 'wishlist_settings',
@@ -114,13 +117,14 @@ export default function WishlistPage() {
     },
   })
 
-  async function toggleObtained(item) {
+  async function toggleObtained(item: WishlistItem) {
     const { obtained_at, error } = await setObtained(item.id, !item.obtained_at)
     if (error) { flash(`Não foi possível alterar. ${error}`); return }
-    setItems(prev => prev.map(i => (i.id === item.id ? { ...i, obtained_at } : i)))
+    setItems(prev => prev.map(i => (i.id === item.id ? { ...i, obtained_at: obtained_at ?? null } : i)))
   }
 
   async function handleRemove() {
+    if (!pendingRemove) return
     setRemoving(true)
     const err = await removeFromWishlist(pendingRemove.id)
     setRemoving(false)
@@ -154,7 +158,7 @@ export default function WishlistPage() {
   const obtained = items.filter(i => i.obtained_at)
   const title = isOwner ? 'Minha lista de desejos' : ownerName ? `Desejos de ${ownerName}` : 'Lista de desejos'
 
-  const renderItem = item => (
+  const renderItem = (item: WishlistItem) => (
     <li key={item.id} className="flex flex-col gap-1.5">
       <button type="button" onClick={() => item.image_url && setZoomUrl(item.image_url)} aria-label={`Ver ${item.name} de perto`}
         className={`relative rounded-lg overflow-hidden bg-white shadow-sm aspect-[63/88] cursor-zoom-in dark:bg-[#161A2E] ${item.obtained_at ? 'opacity-60' : ''}`}>
@@ -173,7 +177,7 @@ export default function WishlistPage() {
           className="w-full text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white resize-none focus:outline-none focus:ring-2 focus:ring-violet-200 dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:focus:ring-violet-500/40" />
       ) : item.note ? (
         isOwner ? (
-          <button type="button" onClick={() => setEditingNote({ id: item.id, text: item.note })} title="Clique para editar"
+          <button type="button" onClick={() => setEditingNote({ id: item.id, text: item.note ?? '' })} title="Clique para editar"
             aria-label={`Editar observação de ${item.name}: ${item.note}`}
             className="text-left text-[11px] text-gray-600 line-clamp-3 hover:text-violet-600 dark:text-gray-300 dark:hover:text-violet-400">{item.note}</button>
         ) : (
@@ -200,7 +204,7 @@ export default function WishlistPage() {
     </li>
   )
 
-  const section = (label, list, empty) => (
+  const section = (label: string, list: WishlistItem[], empty: string) => (
     <section aria-label={label}>
       <h2 className="text-sm font-bold text-gray-700 mb-3 dark:text-gray-300">{label} <span className="font-normal text-gray-400 dark:text-gray-500">({list.length})</span></h2>
       {list.length

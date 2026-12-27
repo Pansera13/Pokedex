@@ -29,7 +29,11 @@ export type WishCard = { tcgdex_id: string; name: string; image_url: string | nu
 export type Person = { id: string; name: string | null; excess: TradeCard[]; wishlist: WishCard[]; excessPublic: boolean }
 export type Market = { myExcess: TradeCard[]; myWishlist: WishCard[]; people: Person[] }
 export type Suggestion = { person: Person; theyHave: TradeCard[]; theyWant: TradeCard[]; both: boolean; score: number }
-export type Trade = Tables<'trades'> & { proposerName: string; receiverName: string }
+// Carta como fica guardada na proposta (offer/request, JSON no banco)
+export type StoredTradeCard = Pick<TradeCard, 'tcgdex_id' | 'name' | 'image_url' | 'pokemon_id' | 'language' | 'quantity' | 'folha_id' | 'slot'>
+export type Trade = Omit<Tables<'trades'>, 'offer' | 'request'> & {
+  offer: StoredTradeCard[]; request: StoredTradeCard[]; proposerName: string; receiverName: string
+}
 
 const missingTable = (error: { code?: string } | null | undefined) => error?.code === '42P01' || error?.code === 'PGRST205'
 
@@ -180,7 +184,15 @@ export async function listTrades(userId: string): Promise<{ trades: Trade[] } | 
   const ids = [...new Set(data.flatMap(t => [t.proposer_id, t.receiver_id]))]
   const { data: profiles } = ids.length ? await supabase.from('profiles').select('id, display_name').in('id', ids) : { data: [] }
   const names = new Map((profiles ?? []).map(p => [p.id, p.display_name]))
-  return { trades: data.map(t => ({ ...t, proposerName: names.get(t.proposer_id) ?? 'Usuário', receiverName: names.get(t.receiver_id) ?? 'Usuário' })) }
+  return {
+    trades: data.map(t => ({
+      ...t,
+      offer: (Array.isArray(t.offer) ? t.offer : []) as unknown as StoredTradeCard[],
+      request: (Array.isArray(t.request) ? t.request : []) as unknown as StoredTradeCard[],
+      proposerName: names.get(t.proposer_id) ?? 'Usuário',
+      receiverName: names.get(t.receiver_id) ?? 'Usuário',
+    })),
+  }
 }
 
 type RpcResult = { status?: string; error?: string }

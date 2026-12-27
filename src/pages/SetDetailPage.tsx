@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { SetCard, SetWithCards } from '../lib/tcgdex.ts'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import { useCollection } from '../hooks/useCollection'
 import { getSetCards } from '../lib/tcgdex'
 import { ownedBySet, ownsCard, isSecretCard, setTotals } from '../lib/sets'
@@ -13,10 +14,14 @@ const FILTERS = [['todas', 'Todas'], ['tenho', 'Tenho'], ['faltam', 'Faltam']]
 const NOTICE_MS = 4000
 const ERROR_TEXT = 'text-sm text-red-500 dark:text-red-400'
 
-const formatDate = iso => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR') : null)
+type ViewCard = SetCard & { owned: boolean; secret: boolean }
+type SetState = { status: 'loading' | 'missing' } | { status: 'error'; message: string } | ({ status: 'ok' } & SetWithCards)
+type WishCard = (card: ViewCard) => void
+
+const formatDate = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR') : null)
 
 // known = a coleção já carregou (antes disso não marca "tenho"/"falta" nem deixa pedir ⭐)
-const CardTile = memo(function CardTile({ card, known, wished, adding, onWish }) {
+const CardTile = memo(function CardTile({ card, known, wished, adding, onWish }: { card: ViewCard; known: boolean; wished: boolean; adding: boolean; onWish: WishCard }) {
   const missing = known && !card.owned
   return (
     <li className="flex flex-col gap-1 min-w-0">
@@ -47,7 +52,9 @@ const CardTile = memo(function CardTile({ card, known, wished, adding, onWish })
   )
 })
 
-function CardSection({ title, cards, known, wished, adding, onWish }) {
+function CardSection({ title, cards, known, wished, adding, onWish }: {
+  title: string | null; cards: ViewCard[]; known: boolean; wished: Set<string>; adding: string | null; onWish: WishCard
+}) {
   if (!cards.length) return null
   return (
     <section className="flex flex-col gap-2">
@@ -60,8 +67,8 @@ function CardSection({ title, cards, known, wished, adding, onWish }) {
 }
 
 // Lista de desejos do usuário (ids da TCGdex), atualizada quando outra tela adiciona algo
-function useWishedIds(userId) {
-  const [wished, setWished] = useState(() => new Set())
+function useWishedIds(userId: string) {
+  const [wished, setWished] = useState(() => new Set<string>())
   useEffect(() => {
     let cancelled = false
     let seq = 0
@@ -75,32 +82,32 @@ function useWishedIds(userId) {
     window.addEventListener(WISHLIST_CHANGED, load) // "Quero essa" da busca do menu também conta
     return () => { cancelled = true; window.removeEventListener(WISHLIST_CHANGED, load) }
   }, [userId])
-  return [wished, setWished]
+  return [wished, setWished] as const
 }
 
 // Remonta ao trocar de set (voltar/avançar): nenhum estado do set anterior fica para trás
 export default function SetDetailPage() {
   const { id } = useParams()
-  return <SetDetail key={id} id={id} />
+  return <SetDetail key={id} id={id ?? ''} />
 }
 
 // /sets/:id: cartas do set, quais o usuário tem, duas barras (oficiais e secretas) e atalho para a lista de desejos
-function SetDetail({ id }) {
-  const { session } = useAuth()
+function SetDetail({ id }: { id: string }) {
+  const session = useSession()
   const userId = session.user.id
   const [searchParams, setSearchParams] = useSearchParams()
-  const filter = FILTERS.some(([k]) => k === searchParams.get('filtro')) ? searchParams.get('filtro') : 'todas'
+  const filter = FILTERS.some(([k]) => k === searchParams.get('filtro')) ? searchParams.get('filtro') as string : 'todas'
   const collection = useCollection(userId)
   const known = collection.status === 'ok'
-  const [set, setSet] = useState({ status: 'loading' })
+  const [set, setSet] = useState<SetState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0) // "Tentar de novo"
   const [wished, setWished] = useWishedIds(userId)
-  const [adding, setAdding] = useState(null) // carta sendo adicionada (uma por vez)
+  const [adding, setAdding] = useState<string | null>(null) // carta sendo adicionada (uma por vez)
   const [confirmAll, setConfirmAll] = useState(false)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkError, setBulkError] = useState('')
   const [notice, setNotice] = useState('')
-  const noticeTimer = useRef(null)
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(noticeTimer.current), [])
 
   useEffect(() => {
@@ -108,14 +115,14 @@ function SetDetail({ id }) {
     setSet({ status: 'loading' })
     getSetCards(id)
       .then(data => { if (!cancelled) setSet(data ? { status: 'ok', ...data } : { status: 'missing' }) })
-      .catch(err => { if (!cancelled) setSet({ status: 'error', message: err.message }) })
+      .catch((err: Error) => { if (!cancelled) setSet({ status: 'error', message: err.message }) })
     return () => { cancelled = true }
   }, [id, attempt])
 
   const owned = useMemo(() => (known ? ownedBySet(collection.items).get(id) : null), [known, collection, id])
   const view = useMemo(() => {
     if (set.status !== 'ok') return null
-    const cards = set.cards.map(c => ({ ...c, owned: ownsCard(owned, c.localId), secret: isSecretCard(c.localId, set.official, set.total) }))
+    const cards: ViewCard[] = set.cards.map(c => ({ ...c, owned: ownsCard(owned, c.localId), secret: isSecretCard(c.localId, set.official, set.total) }))
     const { mainTotal, secretTotal } = setTotals(set.official, set.total)
     const mainCards = cards.filter(c => !c.secret)
     const secretCards = cards.filter(c => c.secret)
@@ -127,20 +134,21 @@ function SetDetail({ id }) {
   }, [set, owned])
 
   const missingToAdd = useMemo(() => (view && known ? view.cards.filter(c => !c.owned && !wished.has(c.id)) : []), [view, known, wished])
-  const visible = list => (!known || filter === 'todas' ? list : list.filter(c => (filter === 'tenho' ? c.owned : !c.owned)))
+  const visible = (list: ViewCard[]) => (!known || filter === 'todas' ? list : list.filter(c => (filter === 'tenho' ? c.owned : !c.owned)))
 
-  function flash(msg) {
+  function flash(msg: string) {
     clearTimeout(noticeTimer.current)
     setNotice(msg)
     noticeTimer.current = setTimeout(() => setNotice(''), NOTICE_MS)
   }
 
-  const toWish = c => ({ tcgdexId: c.id, name: c.name, image_url: c.image_url, collection: set.name, setName: set.name })
+  const setName = set.status === 'ok' ? set.name : ''
+  const toWish = (c: ViewCard) => ({ tcgdexId: c.id, name: c.name, image_url: c.image_url, collection: setName, setName })
 
   // Referência estável para as cartas memoizadas não renderizarem de novo a cada mudança da página
-  const wishRef = useRef(null)
+  const wishRef = useRef<WishCard | null>(null)
   const addingRef = useRef(false) // trava clique duplo antes do re-render
-  async function doWish(card) {
+  async function doWish(card: ViewCard) {
     if (addingRef.current) return
     addingRef.current = true
     setAdding(card.id)
@@ -150,14 +158,14 @@ function SetDetail({ id }) {
       setWished(prev => new Set(prev).add(card.id))
       flash(r.duplicate ? `${card.name} já estava na lista de desejos.` : `${card.name} entrou na lista de desejos.`)
     } catch (err) {
-      flash(`Não foi possível adicionar. ${err.message}`)
+      flash(`Não foi possível adicionar. ${(err as Error).message}`)
     } finally {
       addingRef.current = false
       setAdding(null)
     }
   }
   useEffect(() => { wishRef.current = doWish })
-  const handleWish = useCallback(card => wishRef.current?.(card), [])
+  const handleWish = useCallback((card: ViewCard) => wishRef.current?.(card), [])
 
   async function handleAddAll() {
     setBulkBusy(true)
@@ -170,7 +178,7 @@ function SetDetail({ id }) {
       setConfirmAll(false)
       flash(`${r.added} ${r.added === 1 ? 'carta entrou' : 'cartas entraram'} na lista de desejos.`)
     } catch (err) {
-      setBulkError(`Não foi possível adicionar. ${err.message}`)
+      setBulkError(`Não foi possível adicionar. ${(err as Error).message}`)
     } finally {
       setBulkBusy(false)
     }
@@ -200,7 +208,7 @@ function SetDetail({ id }) {
           </div>
         )}
 
-        {set.status === 'ok' && (
+        {set.status === 'ok' && view && (
           <>
             <header className="card-por-do-sol rounded-2xl p-4 flex flex-col gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -247,7 +255,7 @@ function SetDetail({ id }) {
       </div>
 
       <ConfirmDialog open={confirmAll} title="Adicionar à lista de desejos?"
-        message={`${Math.min(missingToAdd.length, WISHLIST_BULK_MAX)} cartas de ${set.name ?? 'este set'} que você não tem entram na sua lista de desejos.${missingToAdd.length > WISHLIST_BULK_MAX ? ` (máximo de ${WISHLIST_BULK_MAX} por vez)` : ''}`}
+        message={`${Math.min(missingToAdd.length, WISHLIST_BULK_MAX)} cartas de ${setName || 'este set'} que você não tem entram na sua lista de desejos.${missingToAdd.length > WISHLIST_BULK_MAX ? ` (máximo de ${WISHLIST_BULK_MAX} por vez)` : ''}`}
         confirmLabel="Adicionar" busy={bulkBusy} busyLabel="Adicionando…" error={bulkError}
         onConfirm={handleAddAll} onCancel={() => setConfirmAll(false)} />
       {/* Sempre montado: leitores de tela anunciam quando o texto muda */}

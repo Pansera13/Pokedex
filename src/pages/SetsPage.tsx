@@ -1,6 +1,7 @@
 import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import type { SetSummary } from '../lib/tcgdex.ts'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import { useCollection } from '../hooks/useCollection'
 import { listSets } from '../lib/tcgdex'
 import { ownedBySet, setCompletion } from '../lib/sets'
@@ -9,7 +10,7 @@ import SetProgressBar from '../components/SetProgressBar'
 
 const ERROR_TEXT = 'text-sm text-red-500 dark:text-red-400'
 
-const SetTile = memo(function SetTile({ set, completion }) {
+const SetTile = memo(function SetTile({ set, completion }: { set: SetSummary; completion: ReturnType<typeof setCompletion> | null | undefined }) {
   return (
     <li>
       <Link to={`/sets/${encodeURIComponent(set.id)}`}
@@ -36,11 +37,11 @@ const SetTile = memo(function SetTile({ set, completion }) {
 
 // /sets: todas as coleções da TCGdex com o quanto o usuário já tem de cada uma
 export default function SetsPage() {
-  const { session } = useAuth()
+  const session = useSession()
   const collection = useCollection(session.user.id)
   const [searchParams, setSearchParams] = useSearchParams()
   const onlyMine = searchParams.get('meus') === '1'
-  const [sets, setSets] = useState({ status: 'loading', list: [] })
+  const [sets, setSets] = useState<{ status: 'loading' | 'ok' | 'error'; list: SetSummary[]; message?: string }>({ status: 'loading', list: [] })
   const [attempt, setAttempt] = useState(0) // "Tentar de novo"
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
@@ -50,7 +51,7 @@ export default function SetsPage() {
     setSets(prev => ({ ...prev, status: 'loading' }))
     listSets()
       .then(list => { if (!cancelled) setSets({ status: 'ok', list }) })
-      .catch(err => { if (!cancelled) setSets({ status: 'error', list: [], message: err.message }) })
+      .catch((err: Error) => { if (!cancelled) setSets({ status: 'error', list: [], message: err.message }) })
     return () => { cancelled = true }
   }, [attempt])
 

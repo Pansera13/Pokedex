@@ -2,7 +2,7 @@ import { isTcgdexId } from './tcgdexId.ts'
 
 // Origem de cópias de uma carta (um espaço de fichário ou do Excesso) para montar o deck
 export type SourceItem = {
-  key: string; source: string; tcgdex_ref: string | null; quantity: number; isExcess: boolean
+  key: string; source: string; tcgdex_ref: string | null; quantity: number; isExcess?: boolean
   where?: string; pageNumber?: number; slotNumber?: number // onde está (tela de origens)
 }
 export type DeckCardRow = { id: string; tcgdex_ref: string | null; quantity: number; name: string; image_url?: string | null; set_name?: string | null }
@@ -20,7 +20,7 @@ export type Wish = { tcgdexId: string; name: string; image_url: string | null; c
 
 export function sourceSelected(item: SourceItem, overrides: Record<string, boolean>): boolean {
   const choice = overrides[item.key]
-  return typeof choice === 'boolean' ? choice : item.isExcess
+  return typeof choice === 'boolean' ? choice : !!item.isExcess
 }
 
 export function availableCopies(items: SourceItem[], loose: number, overrides: Record<string, boolean>): number {
@@ -50,7 +50,7 @@ export function compareDeck(cards: DeckCardRow[], items: SourceItem[], preferenc
     if (group?.valid) group.items.push(item)
   }
   for (const group of groups.values()) {
-    group.items.sort((a, b) => Number(b.isExcess) - Number(a.isExcess))
+    group.items.sort((a, b) => Number(!!b.isExcess) - Number(!!a.isExcess))
     group.remaining = availableCopies(group.items, group.loose, group.overrides)
   }
 

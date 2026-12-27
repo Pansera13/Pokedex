@@ -1,11 +1,13 @@
 import { copyPublicLink } from '../lib/publicLink'
+import type { ChangeEvent } from 'react'
+import type { ProfileSettings } from '../lib/profile.ts'
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useFicharioVisibility } from '../hooks/useFicharioVisibility'
 import { getProfileSettings } from '../lib/profile'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../contexts/AuthContext'
+import { useAuth, useSession } from '../contexts/AuthContext'
 import CollectionValue from '../components/CollectionValue'
 import ExportMenu from '../components/ExportMenu'
 import CollectionStats from '../components/CollectionStats'
@@ -14,7 +16,8 @@ import { useCollection } from '../hooks/useCollection'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
-  const { session, profile, setProfile } = useAuth()
+  const { profile, setProfile } = useAuth()
+  const session = useSession()
   // Uma carga só da coleção para valor, estatísticas e medalhas
   const collection = useCollection(session?.user?.id)
 
@@ -26,11 +29,11 @@ export default function ProfilePage() {
   const [photoError, setPhotoError] = useState('')
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [previewUrl, setPreviewUrl] = useState(profile?.avatarSignedUrl ?? null)
-  const fileInputRef = useRef(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Perfil público (/u/:id): a linha é criada privada na 1ª visita
   const userId = session?.user?.id
-  const [shareSettings, setShareSettings] = useState(null)
+  const [shareSettings, setShareSettings] = useState<ProfileSettings | null>(null)
   const [shareError, setShareError] = useState('')
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -39,19 +42,19 @@ export default function ProfilePage() {
     getProfileSettings(userId, true).then(({ settings, error }) => {
       if (cancelled) return
       if (error) setShareError(`Não foi possível carregar o compartilhamento. ${error}`)
-      else setShareSettings(settings)
+      else setShareSettings(settings ?? null)
     })
     return () => { cancelled = true }
   }, [userId])
   const shareVisibility = useFicharioVisibility({
     ficharioId: shareSettings?.id,
     isPublic: !!shareSettings?.is_public,
-    onSaved: isPublic => setShareSettings(prev => ({ ...prev, is_public: isPublic })),
+    onSaved: isPublic => setShareSettings(prev => (prev ? { ...prev, is_public: isPublic } : prev)),
     nome: 'seu perfil',
     table: 'profile_settings',
   })
   async function copyProfileLink() {
-    if (!await copyPublicLink('u', userId)) return
+    if (!userId || !await copyPublicLink('u', userId)) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -70,7 +73,7 @@ export default function ProfilePage() {
       // O nome também fica nos dados da conta (usado ao recriar o perfil no login)
       const { error: userErr } = await supabase.auth.updateUser({ data: { display_name: trimmed } })
       if (userErr) console.warn('Nome salvo no perfil, mas não nos dados da conta:', userErr.message)
-      setProfile(prev => ({ ...prev, display_name: trimmed }))
+      setProfile(prev => (prev ? { ...prev, display_name: trimmed } : prev))
       setNameSuccess(true)
       setTimeout(() => setNameSuccess(false), 2500)
     } finally {
@@ -78,7 +81,7 @@ export default function ProfilePage() {
     }
   }
 
-  async function handleFileChange(e) {
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
 
@@ -114,7 +117,7 @@ export default function ProfilePage() {
 
       const signedUrl = signed?.signedUrl ?? null
       setPreviewUrl(signedUrl)
-      setProfile(prev => ({ ...prev, avatar_url: path, avatarSignedUrl: signedUrl }))
+      setProfile(prev => (prev ? { ...prev, avatar_url: path, avatarSignedUrl: signedUrl } : prev))
     } finally {
       setUploadingPhoto(false)
     }

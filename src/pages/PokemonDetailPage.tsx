@@ -1,4 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
+import type { PokedexCardRow } from '../components/CardList'
+import type { CardFormData } from '../components/CardForm'
+import type { CardDetails } from '../lib/tcgdex.ts'
+import type { PriceMap, Rates } from '../lib/prices.ts'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import pokemonData from '../data/pokemon.json'
 import { supabase, PLACEHOLDER_URL } from '../lib/supabase'
@@ -8,7 +12,7 @@ import CardForm from '../components/CardForm'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { getCardPrices, getRates, unitValue, tcgdexRefOf } from '../lib/prices'
 import { missingView } from '../lib/physicalCard'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { notifyCollectionChanged, keepIfSame } from '../lib/collectionEvents'
 
@@ -16,17 +20,17 @@ export default function PokemonDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const pokemonId = parseInt(id)
-  const { session } = useAuth()
+  const pokemonId = parseInt(id ?? '')
+  const session = useSession()
   const userId = session.user.id
   const pokemon = pokemonData.find(p => p.id === pokemonId)
 
-  const [cards, setCards] = useState([])
+  const [cards, setCards] = useState<PokedexCardRow[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
-  const [editingCard, setEditingCard] = useState(null)
+  const [editingCard, setEditingCard] = useState<PokedexCardRow | null>(null)
   // Dados vindos do botão "Ler carta"
-  const [prefill, setPrefill] = useState(null)
+  const [prefill, setPrefill] = useState<Partial<CardDetails> | null>(null)
 
   useEffect(() => {
     if (!location.state?.prefill) return
@@ -37,7 +41,7 @@ export default function PokemonDetailPage() {
   }, [location.state])
 
   const [errorMsg, setErrorMsg] = useState('')
-  const [values, setValues] = useState({}) // { [card.id]: valor em R$ }
+  const [values, setValues] = useState<Record<string, number | null>>({}) // { [card.id]: valor em R$ }
 
   // Valor de cada carta: o manual tem prioridade; senão o preço de mercado da TCGdex em R$
   const valueKey = cards.map(c => `${c.id}:${tcgdexRefOf(c)}:${c.manual_value_brl}`).join('|')
@@ -45,7 +49,7 @@ export default function PokemonDetailPage() {
     if (!cards.length) { setValues({}); return }
     let cancelled = false
     const priced = cards.map(c => ({ ...c, tcgdex_id: tcgdexRefOf(c) }))
-    const apply = (map, rates) => {
+    const apply = (map: PriceMap, rates: Rates | null) => {
       if (!cancelled) setValues(Object.fromEntries(priced.map(c => [c.id, unitValue(c, map, rates)])))
     }
     Promise.all([getCardPrices(priced.map(c => c.tcgdex_id)), getRates()])
@@ -53,11 +57,11 @@ export default function PokemonDetailPage() {
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recalcula quando ids/valores mudam
   }, [valueKey])
-  const [pendingDelete, setPendingDelete] = useState(null) // carta aguardando confirmação de exclusão
+  const [pendingDelete, setPendingDelete] = useState<PokedexCardRow | null>(null) // carta aguardando confirmação de exclusão
   const [deleting, setDeleting] = useState(false)
   const [featuring, setFeaturing] = useState(false) // troca de destaque (duas gravações seguidas)
 
-  function flash(msg) {
+  function flash(msg: string) {
     setErrorMsg(msg)
     setTimeout(() => setErrorMsg(''), 5000)
   }
@@ -65,19 +69,17 @@ export default function PokemonDetailPage() {
   // silent: releitura automática (falha de rede não mostra aviso a cada 15 s)
   // Só a leitura mais recente vale: uma releitura antiga não sobrescreve o resultado de depois de salvar
   const loadSeq = useRef(0)
-  const loadCards = async ({ silent = false, isStale = () => false } = {}) => {
+  const loadCards = async ({ silent = false, isStale = (): boolean => false } = {}) => {
     const n = ++loadSeq.current
-    const read = table => supabase
-      .from(table)
-      .select('*')
-      .eq('user_id', userId) // o banco também deixa ler cartas de perfis públicos
-      .eq('pokemon_id', pokemonId)
-      .order('created_at', { ascending: true })
-    const result = await read('my_physical_cards')
-    const { data, error } = missingView(result.error) ? await read('cards') : result
+    // View privada (com o preço pago); sem ela, a tabela. Filtra pelo dono: o banco também deixa ler cartas de perfis públicos
+    const result = await supabase.from('my_physical_cards').select('*')
+      .eq('user_id', userId).eq('pokemon_id', pokemonId).order('created_at', { ascending: true })
+    const { data, error } = missingView(result.error)
+      ? await supabase.from('cards').select('*').eq('user_id', userId).eq('pokemon_id', pokemonId).order('created_at', { ascending: true })
+      : result
     if (n !== loadSeq.current || isStale()) return
     if (error) { if (!silent) flash(`Não foi possível carregar as cartas. ${error.message}`) }
-    else setCards(prev => keepIfSame(prev, data ?? []))
+    else setCards(prev => keepIfSame(prev, (data ?? []) as PokedexCardRow[]))
     setLoading(false)
   }
 
@@ -95,7 +97,7 @@ export default function PokemonDetailPage() {
   }
 
   // Devolve a mensagem de erro (o formulário continua aberto) ou null quando salvou
-  const handleSave = async (formData, cardId) => {
+  const handleSave = async (formData: CardFormData, cardId: string | undefined) => {
     const { data, error } = cardId
       ? await supabase.from('cards').update(formData).eq('id', cardId).select('id')
       : await supabase.from('cards').insert({
@@ -112,12 +114,12 @@ export default function PokemonDetailPage() {
     return null
   }
 
-  const handleSetFeatured = async (cardId) => {
+  const handleSetFeatured = async (cardId: string) => {
     setFeaturing(true) // a releitura não mostra o Pokémon sem destaque entre as duas gravações
     try { await swapFeatured(cardId) } finally { setFeaturing(false) }
   }
 
-  const swapFeatured = async (cardId) => {
+  const swapFeatured = async (cardId: string) => {
     const previous = cards.find(c => c.is_featured)
     const { error: clearErr } = await supabase.from('cards').update({ is_featured: false }).eq('pokemon_id', pokemonId)
     if (clearErr) { flash(`Não foi possível trocar o destaque. ${clearErr.message}`); return }
@@ -132,6 +134,7 @@ export default function PokemonDetailPage() {
 
   const handleDelete = async () => {
     const card = pendingDelete
+    if (!card) return
     setDeleting(true)
     // Apaga a linha primeiro: se falhar, a imagem continua válida
     const { data, error } = await supabase.from('cards').delete().eq('id', card.id).select('id')

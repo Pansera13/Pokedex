@@ -1,4 +1,5 @@
 import { copyPublicLink } from '../lib/publicLink'
+import type { PublicProfile } from '../lib/profile.ts'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
@@ -21,7 +22,7 @@ export default function PublicProfilePage() {
   const isOwner = !!viewerId && viewerId === userId
 
   const [status, setStatus] = useState('loading') // loading | ready | private | error
-  const [profile, setProfile] = useState(null)
+  const [profile, setProfile] = useState<PublicProfile | null>(null)
   const [isPublic, setIsPublic] = useState(false)
   const [copied, setCopied] = useState(false)
   const collection = useCollection(status === 'ready' ? userId : null)
@@ -39,20 +40,20 @@ export default function PublicProfilePage() {
       if (cancelled) return
       if (res.error) { setStatus('error'); return }
       setIsPublic(!!settings?.is_public)
-      setProfile(res.profile)
+      setProfile(res.profile ?? null)
       setStatus('ready')
     })().catch(() => { if (!cancelled) setStatus('error') })
     return () => { cancelled = true }
   }, [userId, isOwner, authLoading])
 
   async function copyLink() {
-    if (!await copyPublicLink('u', userId)) return
+    if (!userId || !await copyPublicLink('u', userId)) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
   if (status === 'loading') return <div className="min-h-full flex items-center justify-center text-gray-400 text-sm bg-por-do-sol dark:text-gray-500">Carregando…</div>
-  if (status !== 'ready') return (
+  if (status !== 'ready' || !profile) return (
     <div className="min-h-full flex flex-col items-center justify-center gap-4 bg-por-do-sol p-4 text-center">
       <p className="text-gray-600 dark:text-gray-300">
         {status === 'private' ? 'Este perfil é privado ou não existe.' : 'Não foi possível carregar o perfil. Verifique sua conexão.'}

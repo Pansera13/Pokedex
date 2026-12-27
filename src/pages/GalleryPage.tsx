@@ -1,10 +1,16 @@
 import { copyPublicLink } from '../lib/publicLink'
+import type { Slot, SlotList } from '../types/binder.ts'
+import type { Pokemon } from '../lib/galleryFilters.ts'
+import { asJson, slotsOf } from '../lib/ficharios'
+
+// Folha extra da Pokédex como a tela guarda (slots já convertidos do JSON do banco)
+const toExtra = (row: { id: string; position: number; slots: unknown }) => ({ id: row.id, position: row.position, slots: slotsOf(row.slots as never) })
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import FilterPanel from '../components/FilterPanel'
 import PokemonCard from '../components/PokemonCard'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import { useUserSettings } from '../hooks/useUserSettings'
 import { usePreloadImages } from '../hooks/usePreloadImages'
 import { usePokedexCards } from '../hooks/usePokedexCards'
@@ -19,9 +25,12 @@ const EXTRA_COLS = 3
 const CARD_MAX_H = 211 // 5.59cm em px — proporção real da carta (63×88mm)
 const GRID_GAP = 8
 
-function toRC(idx) { return [Math.floor(idx / EXTRA_COLS), idx % EXTRA_COLS] }
+type ExtraFolha = { id: string; position: number; slots: SlotList }
+type Rect = { minR: number; minC: number; maxR: number; maxC: number }
 
-function validateRect(selected) {
+function toRC(idx: number): [number, number] { return [Math.floor(idx / EXTRA_COLS), idx % EXTRA_COLS] }
+
+function validateRect(selected: number[]): { valid: false } | ({ valid: true } & Rect) {
   if (selected.length < 2) return { valid: false }
   const rcs = selected.map(toRC)
   const minR = Math.min(...rcs.map(([r]) => r))
@@ -32,12 +41,15 @@ function validateRect(selected) {
   return { valid: true, minR, minC, maxR, maxC }
 }
 
-function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge, onDelete }) {
+function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge, onDelete }: {
+  folha: SlotList; folhaIdx: number; onToggle: (fi: number, si: number) => void; onMerge: (fi: number, selected: number[], rect: Rect) => void
+  onUnmerge: (fi: number, masterIdx: number, masterSlot: Slot) => void; onDelete: (fi: number) => void
+}) {
   const [mergeMode, setMergeMode] = useState(false)
-  const [selected, setSelected] = useState([])
+  const [selected, setSelected] = useState<number[]>([])
   const { valid: rectValid } = validateRect(selected)
 
-  function handleClick(si) {
+  function handleClick(si: number) {
     const slot = folha[si]
     if (mergeMode) {
       if (slot === null) return
@@ -45,7 +57,7 @@ function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge, onDelet
       return
     }
     if (slot === null) return
-    if (slot.colspan > 1 || slot.rowspan > 1) {
+    if ((slot.colspan ?? 1) > 1 || (slot.rowspan ?? 1) > 1) {
       onUnmerge(folhaIdx, si, slot)
     } else {
       onToggle(folhaIdx, si)
@@ -87,7 +99,7 @@ function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge, onDelet
           <button
             key={si}
             onClick={() => handleClick(si)}
-            style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}`, aspectRatio: `${63 * slot.colspan} / ${88 * slot.rowspan}` }}
+            style={{ gridColumn: `span ${slot.colspan}`, gridRow: `span ${slot.rowspan}`, aspectRatio: `${63 * (slot.colspan ?? 1)} / ${88 * (slot.rowspan ?? 1)}` }}
             className={[
               'rounded-lg border-2 transition-colors relative overflow-hidden',
               slot.occupied ? 'bg-violet-400 border-violet-500 dark:bg-violet-500/55' : 'superficie-vidro border-gray-200 hover:border-violet-300 backdrop-blur-md dark:border-white/15',
@@ -104,17 +116,17 @@ function ExtraFolhaCard({ folha, folhaIdx, onToggle, onMerge, onUnmerge, onDelet
 
 export default function GalleryPage() {
   const navigate = useNavigate()
-  const { session } = useAuth()
+  const session = useSession()
   const [userSettings, updateUserSettings] = useUserSettings(session?.user?.id)
   const [searchParams, setSearchParams] = useSearchParams()
   const { cardMap, collections, loading, filtered, hasActiveFilters } = usePokedexCards(session.user.id, searchParams) // relê a cada 15 s
 
-  const [extraFicharioId, setExtraFicharioId] = useState(null)
-  const [extraFolhas, setExtraFolhas] = useState([])
+  const [extraFicharioId, setExtraFicharioId] = useState<string | null>(null)
+  const [extraFolhas, setExtraFolhas] = useState<ExtraFolha[]>([])
   const [extraIsPublic, setExtraIsPublic] = useState(false)
   const [extraError, setExtraError] = useState('')
 
-  function flashExtra(msg) {
+  function flashExtra(msg: string) {
     setExtraError(msg)
     setTimeout(() => setExtraError(''), 5000)
   }
@@ -136,7 +148,7 @@ export default function GalleryPage() {
               .select('id, position, slots')
             // Só apaga a cópia local se as folhas foram gravadas no banco
             if (!migErr && migrated?.length) {
-              setExtraFolhas(migrated)
+              setExtraFolhas(migrated.map(toExtra))
               localStorage.removeItem(LEGACY_KEY)
               return
             }
@@ -152,37 +164,37 @@ export default function GalleryPage() {
         .eq('fichario_id', fich.id)
         .order('position', { ascending: true })
       if (flErr) flashExtra(`Não foi possível carregar as folhas extras. ${flErr.message}`)
-      else setExtraFolhas(fl || [])
+      else setExtraFolhas((fl || []).map(toExtra))
     }
     initExtra()
   }, [session.user.id])
 
   async function addFolha() {
     if (!extraFicharioId) return
-    const newSlots = Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))
+    const newSlots: SlotList = Array.from({ length: EXTRA_COLS * 3 }, () => ({ occupied: false, colspan: 1, rowspan: 1 }))
     const position = extraFolhas.reduce((max, f) => Math.max(max, f.position), -1) + 1
     const { data, error } = await supabase
       .from('folhas')
-      .insert({ fichario_id: extraFicharioId, position, slots: newSlots })
+      .insert({ fichario_id: extraFicharioId, position, slots: asJson(newSlots) })
       .select('id, position, slots')
       .single()
     if (error || !data) { flashExtra(`Não foi possível adicionar a folha. ${error?.message ?? ''}`); return }
-    setExtraFolhas(prev => [...prev, data])
+    setExtraFolhas(prev => [...prev, toExtra(data)])
   }
   // Grava otimista e volta ao estado anterior se o banco recusar
-  async function saveExtraSlots(folha, newSlots) {
+  async function saveExtraSlots(folha: ExtraFolha, newSlots: SlotList) {
     setExtraFolhas(prev => prev.map(item => item.id !== folha.id ? item : { ...item, slots: newSlots }))
-    const { data, error } = await supabase.from('folhas').update({ slots: newSlots }).eq('id', folha.id).select('id')
+    const { data, error } = await supabase.from('folhas').update({ slots: asJson(newSlots) }).eq('id', folha.id).select('id')
     if (!error && data?.length) return
     setExtraFolhas(prev => prev.map(item => item.id !== folha.id ? item : { ...item, slots: folha.slots }))
     flashExtra(`Não foi possível salvar a folha. ${error?.message ?? 'O banco não confirmou a alteração.'}`)
   }
-  async function toggleSlot(fi, si) {
+  async function toggleSlot(fi: number, si: number) {
     const f = extraFolhas[fi]
-    const newSlots = f.slots.map((s, j) => j !== si ? s : { ...s, occupied: !s.occupied })
+    const newSlots = f.slots.map((s, j) => j !== si || !s ? s : { ...s, occupied: !s.occupied })
     await saveExtraSlots(f, newSlots)
   }
-  async function mergeSlots(fi, selectedIndices, { minR, minC, maxR, maxC }) {
+  async function mergeSlots(fi: number, selectedIndices: number[], { minR, minC, maxR, maxC }: Rect) {
     const f = extraFolhas[fi]
     const colspan = maxC - minC + 1
     const rowspan = maxR - minR + 1
@@ -195,19 +207,19 @@ export default function GalleryPage() {
     })
     await saveExtraSlots(f, newSlots)
   }
-  async function unmergeSlots(fi, masterIdx, masterSlot) {
+  async function unmergeSlots(fi: number, masterIdx: number, masterSlot: Slot) {
     const f = extraFolhas[fi]
     const [masterR, masterC] = toRC(masterIdx)
     const newSlots = f.slots.map((s, si) => {
       const [r, c] = toRC(si)
       if (si === masterIdx) return { occupied: false, colspan: 1, rowspan: 1 }
-      if (r >= masterR && r < masterR + masterSlot.rowspan && c >= masterC && c < masterC + masterSlot.colspan)
+      if (r >= masterR && r < masterR + (masterSlot.rowspan ?? 1) && c >= masterC && c < masterC + (masterSlot.colspan ?? 1))
         return { occupied: false, colspan: 1, rowspan: 1 }
       return s
     })
     await saveExtraSlots(f, newSlots)
   }
-  async function deleteExtraFolha(fi) {
+  async function deleteExtraFolha(fi: number) {
     const f = extraFolhas[fi]
     setExtraFolhas(prev => prev.filter(item => item.id !== f.id))
     const { data, error } = await supabase.from('folhas').delete().eq('id', f.id).select('id')
@@ -240,12 +252,12 @@ export default function GalleryPage() {
   const leftItems = spreadItems.slice(0, perPage)
   const rightItems = spreadItems.slice(perPage)
 
-  const setPage = p => {
+  const setPage = (p: number) => {
     const next = new URLSearchParams(searchParams)
     next.set('page', String(Math.max(1, Math.min(p, totalPages))))
     setSearchParams(next)
   }
-  const setGridFormat = (c, r) => {
+  const setGridFormat = (c: number, r: number) => {
     const cc = Math.max(1, Math.min(20, c))
     const rr = Math.max(1, Math.min(20, r))
     updateUserSettings({ pc: { cols: cc, rows: rr } })
@@ -253,12 +265,12 @@ export default function GalleryPage() {
     next.set('cols', String(cc)); next.set('rows', String(rr)); next.set('page', '1')
     setSearchParams(next)
   }
-  const setFilterParams = next => { next.delete('page'); setSearchParams(next, { replace: true }) }
+  const setFilterParams = (next: URLSearchParams) => { next.delete('page'); setSearchParams(next, { replace: true }) }
 
   // Diminui as cartas quando as duas páginas não cabem na área disponível
   const [gridArea, setGridArea] = useState({ w: 0, h: 0 })
-  const gridObserver = useRef(null)
-  const gridAreaRef = useCallback(el => {
+  const gridObserver = useRef<ResizeObserver | null>(null)
+  const gridAreaRef = useCallback((el: HTMLElement | null) => {
     gridObserver.current?.disconnect()
     if (!el) return
     setGridArea(contentBox(el)) // mede já ao montar, sem esperar o ResizeObserver
@@ -271,12 +283,12 @@ export default function GalleryPage() {
   const cardW = cardH * 63 / 88
 
   // Pré-carrega as imagens da próxima visualização (e depois da anterior) para a virada ser instantânea
-  const imageFor = pokemon => cardThumb(cardMap[pokemon.id]?.imageUrl, cardW) || PLACEHOLDER_URL(pokemon.id)
-  const spreadAt = p => (p < 1 || p > totalPages) ? [] : filtered.slice((p - 1) * spreadSize, p * spreadSize)
+  const imageFor = (pokemon: Pokemon) => cardThumb(cardMap[pokemon.id]?.imageUrl, cardW) || PLACEHOLDER_URL(pokemon.id)
+  const spreadAt = (p: number) => (p < 1 || p > totalPages) ? [] : filtered.slice((p - 1) * spreadSize, p * spreadSize)
   usePreloadImages(loading ? [] : [...spreadAt(currentPage + 1), ...spreadAt(currentPage - 1)].map(imageFor))
   const pageGridStyle = { gap: GRID_GAP, gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridAutoRows: `${cardH}px` }
 
-  const renderPage = (items, side, pageNum) => (
+  const renderPage = (items: Pokemon[], side: 'left' | 'right', pageNum: number) => (
     <BinderPage side={side} label={`pág. ${pageNum}`}>
       <div className="grid" style={pageGridStyle}>
         {items.map((pokemon, i) => (
@@ -328,10 +340,10 @@ export default function GalleryPage() {
           <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Formato de cada página:</span>
           <div className="flex items-center gap-2">
             <span className="text-xs text-gray-500 dark:text-gray-400">Colunas</span>
-            <input type="number" min="1" max="20" value={cols} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(v, rows) }} onWheel={e => e.target.blur()} className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
+            <input type="number" min="1" max="20" value={cols} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(v, rows) }} onWheel={e => e.currentTarget.blur()} className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
             <span className="text-gray-400 font-medium dark:text-gray-500">×</span>
             <span className="text-xs text-gray-500 dark:text-gray-400">Linhas</span>
-            <input type="number" min="1" max="20" value={rows} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(cols, v) }} onWheel={e => e.target.blur()} className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
+            <input type="number" min="1" max="20" value={rows} onChange={e => { const v = parseInt(e.target.value); if (!isNaN(v)) setGridFormat(cols, v) }} onWheel={e => e.currentTarget.blur()} className="w-14 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
             <span className="text-xs text-gray-400 dark:text-gray-500">= {perPage} cartas por página · {spreadSize} nas duas páginas</span>
           </div>
         </div>
@@ -365,9 +377,9 @@ export default function GalleryPage() {
             {totalPages > 1 && (
               <div className="shrink-0 superficie-vidro border border-white/70 rounded-xl flex items-center justify-center gap-3 py-2 px-4 dark:border-white/10 backdrop-blur-md">
                 <button onClick={() => setPage(currentPage - 1)} disabled={currentPage <= 1} className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">◀ Anterior</button>
-                <form onSubmit={e => { e.preventDefault(); const v = parseInt(e.target.elements.pageNum.value); if (!isNaN(v)) setPage(v) }} className="flex items-center gap-2">
+                <form onSubmit={e => { e.preventDefault(); const v = parseInt((e.currentTarget.elements.namedItem('pageNum') as HTMLInputElement).value); if (!isNaN(v)) setPage(v) }} className="flex items-center gap-2">
                   <span className="text-sm text-gray-500 dark:text-gray-400">Página</span>
-                  <input name="pageNum" type="number" min="1" max={totalPages} defaultValue={currentPage} key={currentPage} onBlur={e => setPage(parseInt(e.target.value))} onWheel={e => e.target.blur()} className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
+                  <input name="pageNum" type="number" min="1" max={totalPages} defaultValue={currentPage} key={currentPage} onBlur={e => setPage(parseInt(e.target.value))} onWheel={e => e.currentTarget.blur()} className="w-16 border border-gray-200 rounded-lg px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm bg-white dark:border-white/15 dark:bg-[#0B1020]/55 dark:text-gray-100 dark:placeholder-white/40 dark:focus:ring-blue-500/40" />
                   <span className="text-sm text-gray-500 dark:text-gray-400">de {totalPages}</span>
                 </form>
                 <button onClick={() => setPage(currentPage + 1)} disabled={currentPage >= totalPages} className="px-4 py-1.5 text-sm font-semibold border border-gray-200 rounded-lg bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10">Próxima ▶</button>

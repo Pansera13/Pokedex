@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { DeckSummary } from '../lib/decks.ts'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { useSession } from '../contexts/AuthContext'
 import { listMyDecks, createDeck } from '../lib/decks'
 import Deckbox from '../components/Deckbox'
 import DeckImportDialog from '../components/DeckImportDialog'
@@ -9,8 +11,8 @@ import { keepIfSame } from '../lib/collectionEvents'
 
 export default function DecksPage() {
   const navigate = useNavigate()
-  const { session } = useAuth()
-  const [decks, setDecks] = useState(null)
+  const session = useSession()
+  const [decks, setDecks] = useState<DeckSummary[] | null>(null)
   const [error, setError] = useState('')
   const [newName, setNewName] = useState('')
   const [creating, setCreating] = useState(false)
@@ -21,7 +23,7 @@ export default function DecksPage() {
     listMyDecks(session.user.id).then(({ decks: list, error: err }) => {
       if (cancelled) return
       if (err) setError(`Não foi possível carregar seus decks. ${err}`)
-      else setDecks(list)
+      else setDecks(list ?? [])
     })
     return () => { cancelled = true }
   }, [session.user.id])
@@ -29,10 +31,10 @@ export default function DecksPage() {
   // Relê a cada 15 s (sem aviso de erro: falha passageira tenta de novo no próximo ciclo); parado ao criar um deck
   useAutoRefresh(async ({ isStale }) => {
     const { decks: list, error: err } = await listMyDecks(session.user.id)
-    if (!err && !isStale()) setDecks(prev => keepIfSame(prev, list))
+    if (!err && list && !isStale()) setDecks(prev => keepIfSame(prev, list))
   }, { key: session.user.id, paused: creating || importing })
 
-  async function handleCreate(e) {
+  async function handleCreate(e: FormEvent) {
     e.preventDefault()
     if (!newName.trim()) { setError('Dê um nome ao deck.'); return }
     setCreating(true)
@@ -77,7 +79,7 @@ export default function DecksPage() {
         {decks?.length === 0 && (
           <p className="text-sm text-gray-500 dark:text-gray-400">Você ainda não tem decks. Crie o primeiro acima e adicione as cartas pela busca.</p>
         )}
-        {decks?.length > 0 && (
+        {decks && decks.length > 0 && (
           <div className="flex flex-wrap gap-x-6 gap-y-10 pt-10">
             {decks.map(d => (
               <Deckbox key={d.id} deck={d} cards={d.deck_cards ?? []} onOpen={() => navigate(`/decks/${d.id}`)} />
