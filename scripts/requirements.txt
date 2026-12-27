@@ -1,0 +1,3 @@
+# Só o extract_placeholders.py usa bibliotecas de fora; os outros scripts usam apenas a biblioteca padrão.
+pymupdf>=1.24
+pillow>=10.0

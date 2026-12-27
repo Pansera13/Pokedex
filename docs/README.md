@@ -38,7 +38,7 @@ Confira as requisições na aba Rede do navegador. Registre em [Passagens](../ta
 
 ## Validação das entregas de dezembro
 
-Execute `node --test tests/*.test.js` com Node 24 e `npm run build`. Se o carregador do Vite falhar ao iniciar no Windows, use `npm run build -- --configLoader runner`. Consulte [o registro das validações](../task.md#passagens) para distinguir os testes já executados dos cenários abaixo.
+Execute `node --test tests/*.test.ts` com Node 24 e `npm run build`. Se o carregador do Vite falhar ao iniciar no Windows, use `npm run build -- --configLoader runner`. Consulte [o registro das validações](../task.md#passagens) para distinguir os testes já executados dos cenários abaixo.
 
 1. Em uma conta de teste, peça quatro cópias da mesma edição no deck. Coloque duas no Excesso, uma em outro fichário e uma na Pokédex. O deck deve contar duas.
 2. Em “Ajustar cópias”, informe uma solta. Deve faltar uma. Marque o outro fichário para completar quatro. Desmarque e confira se volta a faltar uma. Confira também um deck sem nenhum fichário, usando apenas cópias soltas.

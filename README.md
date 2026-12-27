@@ -168,14 +168,15 @@ Navegador (React 19 + Vite)
 
 ```bash
 npm run dev                  # servidor de desenvolvimento (porta 5173)
-npm run build                # build de produção
+npm run build                # confere os tipos e gera o build de produção
 npm run preview              # serve o build localmente
-node --test tests/*.test.js  # testes das regras de negócio (Node 24)
+npm test                     # testes das regras de negócio (Node 24)
+npm run test:py              # testes dos scripts de manutenção (Python 3)
 ```
 
 | Convenção | Padrão |
 |---|---|
-| Linguagem | JavaScript (`.jsx`), sem TypeScript |
+| Linguagem | TypeScript estrito (`.ts`/`.tsx`) no site e nos testes; Python 3 nos scripts de manutenção |
 | Estilo | Classes Tailwind e utilitários de `src/index.css`, sempre com variante `dark:` |
 | Gravação | Otimista: a interface atualiza na hora e grava em seguida |
 | Funcionalidades | Propostas no OpenSpec (`openspec/changes/`) antes da implementação |
@@ -188,7 +189,7 @@ decks, legalidade, mão inicial, importação do PTCGL, filtros e exportação.
 
 1. Abra uma issue descrevendo a mudança.
 2. Crie uma branch a partir da `main`.
-3. Rode `npm run build` e `node --test tests/*.test.js` antes de abrir o pull request.
+3. Rode `npm run build` e `npm test` (e `npm run test:py` se mexer em `scripts/`) antes de abrir o pull request.
 
 ## Licença
 

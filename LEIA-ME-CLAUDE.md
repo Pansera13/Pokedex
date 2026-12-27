@@ -21,9 +21,9 @@ O ZIP é uma cópia sem histórico Git, credenciais, modelos 3D ou dependências
 
 ## Regra dos decks
 
-Em `DeckDetailPage.jsx`, “Ajustar cópias” abre `DeckSourcesDialog.jsx`. Só o Excesso começa marcado. A pessoa pode somar cópias soltas sem cadastrá-las, conferir fichário, folha e espaço e marcar ou desmarcar cada origem. Pokédex e folhas extras ficam fora. As escolhas não alteram o estoque nem a quantidade pedida na receita.
+Em `DeckDetailPage.tsx`, “Ajustar cópias” abre `DeckSourcesDialog.tsx`. Só o Excesso começa marcado. A pessoa pode somar cópias soltas sem cadastrá-las, conferir fichário, folha e espaço e marcar ou desmarcar cada origem. Pokédex e folhas extras ficam fora. As escolhas não alteram o estoque nem a quantidade pedida na receita.
 
-`src/lib/deckCollection.js` distribui o saldo da edição entre linhas de idiomas diferentes sem duplicar cópias. O atalho inclui IDs distintos que faltam e preserva desejos existentes. Visitantes sem sessão não veem ajustes pessoais. A Home e o perfil continuam usando a coleção completa.
+`src/lib/deckCollection.ts` distribui o saldo da edição entre linhas de idiomas diferentes sem duplicar cópias. O atalho inclui IDs distintos que faltam e preserva desejos existentes. Visitantes sem sessão não veem ajustes pessoais. A Home e o perfil continuam usando a coleção completa.
 
 O [mapa dos dados](docs/CODEMAPS/data.md) descreve a tabela privada e as views `my_physical_cards` e `my_physical_pages`. Evite `SELECT *` nas tabelas compartilhadas. Preço pago e data são privados.
 
