@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planBinderPlacement, planPokedexInserts } from '../src/lib/batchPlacement.js'
+import { planBinderPlacement, planPokedexInserts } from '../src/lib/batchPlacement.ts'
 
 const NOW = '2026-12-19T12:00:00.000Z'
 const empty = () => ({ occupied: false, colspan: 1, rowspan: 1, image_url: null, collection: null, language: null, rarity: null, notes: null })

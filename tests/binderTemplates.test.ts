@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { regionReservations, setReservations, templatePages, REGION_ALL } from '../src/lib/binderTemplates.js'
-import { planBinderPlacement } from '../src/lib/batchPlacement.js'
-import { reformatPages } from '../src/lib/binderReformat.js'
+import { regionReservations, setReservations, templatePages, REGION_ALL } from '../src/lib/binderTemplates.ts'
+import { planBinderPlacement } from '../src/lib/batchPlacement.ts'
+import { reformatPages } from '../src/lib/binderReformat.ts'
 
 test('Pokédex por região: um espaço por Pokémon da região, na ordem da Pokédex', () => {
   const kanto = regionReservations('Kanto')

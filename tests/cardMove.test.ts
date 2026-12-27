@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planMove } from '../src/lib/cardMove.js'
+import { planMove } from '../src/lib/cardMove.ts'
 
 const empty = () => ({ occupied: false, colspan: 1, rowspan: 1, image_url: null, collection: null, language: null, rarity: null, notes: null })
 const card = (id, extra = {}) => ({

@@ -1,11 +1,12 @@
 // CSV para abrir direto no Excel / Google Planilhas em português:
 // marca de codificação (acentos certos), separador ";" e vírgula decimal.
-// columns: [{ label, value: row => any, decimals? }]
+
+export type CsvColumn<R> = { label: string; value: (row: R) => unknown; decimals?: number }
 
 const SEPARATOR = ';'
 const FORMULA_START = /^[=+\-@\t\r]/ // o Excel executaria como fórmula
 
-function cell(value, decimals) {
+function cell(value: unknown, decimals?: number): string {
   if (value == null || value === '') return ''
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return ''
@@ -17,7 +18,7 @@ function cell(value, decimals) {
   return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
-export function toCsv(columns, rows) {
+export function toCsv<R>(columns: CsvColumn<R>[], rows: R[]): string {
   const header = columns.map(c => cell(c.label))
   const body = rows.map(row => columns.map(c => cell(c.value(row), c.decimals)))
   return `﻿${[header, ...body].map(line => line.join(SEPARATOR)).join('\r\n')}\r\n`

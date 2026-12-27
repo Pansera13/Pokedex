@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { reformatPages } from '../src/lib/binderReformat.js'
+import { reformatPages } from '../src/lib/binderReformat.ts'
 
 const empty = () => ({ occupied: false, colspan: 1, rowspan: 1, image_url: null, collection: null, language: null, rarity: null, notes: null })
 const card = (notes, extra = {}) => ({ ...empty(), occupied: true, image_url: `https://x/${notes}.png`, notes, ...extra })

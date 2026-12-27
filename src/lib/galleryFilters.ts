@@ -1,13 +1,26 @@
-import { normalizeName } from './pokemonNames.js'
+import { normalizeName } from './pokemonNames.ts'
 
-export const TYPE_LABELS = {
+export type Pokemon = { id: number; name: string; region: string; generation: number; types: string[] }
+export type GalleryCard = {
+  pokemon_id: number
+  is_featured?: boolean | null
+  image_url?: string | null
+  grading_company?: string | null
+  grade?: number | null
+  collection?: string | null
+  language?: string | null
+  rarity?: string | null
+}
+export type GalleryEntry = { imageUrl: string | null; grading_company: string | null; grade: number | null }
+
+export const TYPE_LABELS: Record<string, string> = {
   steel: 'Aço', water: 'Água', dragon: 'Dragão', electric: 'Elétrico', fairy: 'Fada',
   ghost: 'Fantasma', fire: 'Fogo', ice: 'Gelo', bug: 'Inseto', fighting: 'Lutador',
   normal: 'Normal', rock: 'Pedra', grass: 'Planta', psychic: 'Psíquico', dark: 'Sombrio',
   ground: 'Terra', poison: 'Venenoso', flying: 'Voador',
 }
 
-export function filterGallery(pokemon, cards, params) {
+export function filterGallery(pokemon: Pokemon[], cards: GalleryCard[], params: URLSearchParams) {
   const min = Number(params.get('min')) || 1
   const max = Number(params.get('max')) || pokemon.length
   const region = params.get('region')
@@ -21,16 +34,16 @@ export function filterGallery(pokemon, cards, params) {
   const needsCard = !!(collection || language || rarity)
 
   // Uma única edição deve satisfazer todos os critérios. Prefere o destaque entre as compatíveis.
-  const cardMap = {}
+  const cardMap: Record<number, GalleryEntry> = {}
   for (const card of cards) {
     if (collection && card.collection !== collection) continue
     if (language && card.language !== language) continue
     if (rarity && card.rarity !== rarity) continue
     if (card.is_featured || !cardMap[card.pokemon_id]) {
       cardMap[card.pokemon_id] = {
-        imageUrl: card.is_featured || needsCard ? card.image_url : null,
-        grading_company: card.is_featured || needsCard ? card.grading_company : null,
-        grade: card.grade,
+        imageUrl: card.is_featured || needsCard ? card.image_url ?? null : null,
+        grading_company: card.is_featured || needsCard ? card.grading_company ?? null : null,
+        grade: card.grade ?? null,
       }
     }
   }

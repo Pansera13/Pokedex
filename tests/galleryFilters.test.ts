@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import pokemon from '../src/data/pokemon.json' with { type: 'json' }
-import { filterGallery, TYPE_LABELS } from '../src/lib/galleryFilters.js'
+import { filterGallery, TYPE_LABELS } from '../src/lib/galleryFilters.ts'
 
 const cards = [
   { pokemon_id: 6, is_featured: true, collection: 'A', language: 'JA', rarity: 'RARE', image_url: 'featured' },
