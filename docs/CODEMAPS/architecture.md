@@ -2,7 +2,7 @@
 
 `useMode` detecta celular até 767 px. A Home permite `?mode=pc` e `?mode=mobile`. As rotas /pc e /mobile abrem diretamente cada galeria.
 
-`useCollection` agrega a coleção. A comparação de decks em `lib/deckCollection.js` usa só Excesso, fichários escolhidos e cópias soltas. O ajuste fica separado da receita e do estoque.
+`useCollection` agrega a coleção. A comparação de decks em `lib/deckCollection.ts` usa só Excesso, fichários escolhidos e cópias soltas. O ajuste fica separado da receita e do estoque.
 
 SPA React 19 + Vite, sem backend próprio. Supabase faz o papel do backend
 (Auth, Postgres com RLS, Storage). Deploy na Vercel com rewrite de tudo para /index.html.
@@ -17,7 +17,7 @@ Navegador (React SPA)
 ```
 
 ## Entrada
-src/main.jsx → <AuthProvider> + <BrowserRouter> → src/App.jsx (rotas)
+src/main.tsx → <AuthProvider> + <BrowserRouter> → src/App.tsx (rotas)
 
 ## Dois "modos" de tela
 `?mode=pc` e `?mode=mobile` mudam o layout das mesmas telas (fichários),
@@ -29,7 +29,7 @@ e há páginas separadas para a Pokédex: /pc (GalleryPage) e /mobile (MobileGal
   Tem "folhas extras" guardadas num fichário oculto chamado `__pokedex_extra__`.
 - Fichários do usuário: formato colunas × linhas definido na criação e fixo depois;
   toda folha nova usa esse formato. PC mostra 2 folhas lado a lado, celular 1.
-- Visual comum: src/components/Binder.jsx (capa, folhas, espiral, bolsos) + utilitários
+- Visual comum: src/components/Binder.tsx (capa, folhas, espiral, bolsos) + utilitários
   `capa-fichario`, `folha-fichario`, `bolso-fichario` em src/index.css.
 
 ## Specs

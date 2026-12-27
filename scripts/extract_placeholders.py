@@ -3,8 +3,8 @@ Extrai as 1025 imagens placeholder do PDF "Free Pokémon Placeholder Card Genera
 O PDF tem 9 cartas por página em grade 3×3 (3 colunas, 3 linhas).
 Salva cada imagem como {pokemon_id}.png na pasta scripts/placeholders/.
 
-Dependência: pip install pymupdf pillow
-Uso: python scripts/extract-placeholders.py
+Dependências: pip install -r scripts/requirements.txt
+Uso: python scripts/extract_placeholders.py
 """
 
 import pymupdf

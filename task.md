@@ -2,7 +2,25 @@
 
 ## Agora
 
-**27/12/2026 · Migração TypeScript + Python, parte 5 de ~6** — Branch `refactor/typescript-python`, sobre a parte 4 (`866ea7b`). Sem commit.
+**27/12/2026 · Migração TypeScript + Python, parte 6 de 6 (última)** — Branch `refactor/typescript-python`, sobre a parte 5 (`443e5b0`). Nada na `main`, sem deploy.
+- **Scripts em Python 3:** os 5 `.js` de `scripts/` viraram `fetch_pokemon.py`, `populate_demo.py`, `upload_placeholders.py`, `upload_placeholders_v2.py` e `replace_placeholders.py`; `extract-placeholders.py` → `extract_placeholders.py`.
+  - `supabase_rest.py`: Auth, insert e Storage do Supabase só com a biblioteca padrão (sem `pip install`); lê o `.env`.
+  - `requirements.txt` só para o extrator do PDF (pymupdf, pillow). `dotenv` saiu do `package.json`.
+  - O repositório não tem mais nenhum `.js`/`.jsx` versionado.
+- **Mudanças de comportamento:**
+  - `fetch_pokemon.py` mantém `generation` e `types` (o JS apagava) e tem `--out`;
+  - `populate_demo.py` não tem mais chave nem senha no código: senha por argumento ou `DEMO_PASSWORD`;
+  - erros de rede viram mensagem (não traceback); 429/5xx tentam de novo; `pokemon.json` é gravado de forma atômica; listagem do bucket com ordem fixa para paginar.
+- **Docs:** CLAUDE.md, AGENTS.md, README e CODEMAPS: stack TypeScript + Python, 140 caminhos `.js` → `.ts`/`.tsx`, comandos `npm test` e `npm run test:py`.
+- **Verificação:**
+  - typecheck limpo, 108 testes TS, 37 testes Python (`npm run test:py`, sem rede) e build passando;
+  - real: `fetch_pokemon.py --out` contra a PokéAPI gerou arquivo idêntico ao `pokemon.json` atual, também tirando os tipos de 3 Pokémon (rebuscados certo);
+  - real, só leitura: busca na TCGdex (melhor carta), imagem `v2/25.png` do bucket responde 200, login falso dá "Invalid login credentials". Nada foi gravado no Supabase;
+  - revisão ECC (python-reviewer): sem CRITICAL; os HIGH/MEDIUM foram corrigidos.
+- **Próximo:** teste logado no navegador pelo usuário; depois decidir se a branch vai para a `main`.
+- **Aviso:** a senha antiga da conta demo continua no histórico do git; se `demo@pokedex.com` existe em produção, troque a senha.
+
+**27/12/2026 · Migração TypeScript + Python, parte 5 de ~6** — Branch `refactor/typescript-python`, sobre a parte 4 (`866ea7b`). Commit `443e5b0`.
 - **Convertidos:** as 19 páginas, `App` e `main` viraram `.tsx`. `src` agora é 100% TypeScript, e `allowJs` foi desligado: um `.js`/`.jsx` novo em `src` não é mais aceito.
 - **Scripts:** `npm test` só roda `.test.ts`; `index.html` aponta para `main.tsx`.
 - **Volume:** 943 apontamentos resolvidos, tipando só o que o `tsc` apontou.

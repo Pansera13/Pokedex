@@ -8,3 +8,4 @@ scripts/placeholders/
 .claude/settings.local.json
 *.pdf
 scripts/placeholders-corrigidos/
+__pycache__/
