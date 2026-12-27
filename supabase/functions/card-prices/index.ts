@@ -1,6 +1,6 @@
 // Edge Function card-prices: busca o preço das cartas na TCGdex NO SERVIDOR e grava no cache card_prices.
 // O navegador só manda a lista de ids; nenhum usuário consegue gravar preço por conta própria.
-// Chamada por src/lib/prices.js (getCardPrices) com supabase.functions.invoke('card-prices', { body: { ids } }).
+// Chamada por src/lib/prices.ts (getCardPrices) com supabase.functions.invoke('card-prices', { body: { ids } }).
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const TCGDEX = 'https://api.tcgdex.net/v2/en/cards/'

@@ -2,6 +2,41 @@
 
 ## Agora
 
+**27/12/2026 · Migração TypeScript + Python, parte 3 de ~6** — Branch `refactor/typescript-python`, sobre a parte 2 (`7ab2e78`).
+- **Convertidos:** os 10 hooks viraram `.ts` e os 2 contexts viraram `.tsx`. `src/hooks` e `src/contexts` agora são 100% TypeScript.
+- **Tipos novos:** `CollectionEntry`/`CollectionState` (useCollection), `CollectionValueState`, `MoveDestination`, `AuthValue`/`Profile`, `CardSearchTarget` e `VisibilityTable` (ficharios, decks, profile_settings, wishlist_settings).
+- **Ajuste:** `usePokedexCards` sem usuário agora sai de "carregando" na hora. Antes fazia uma consulta inútil com `user_id` indefinido.
+- **Verificação:**
+  - typecheck limpo, 108 testes passando e build passando;
+  - no navegador, sem login:
+    - perfil público: "Medalhas (17 de 135)" e valor R$ 541.361,49, idêntico à produção carregada logo depois;
+    - login sem erro no console.
+  - Uma 1ª leitura deu um valor diferente porque os preços do dia ainda estavam sendo atualizados no servidor (150 por visita). Com a mesma cotação, os dois convergiram.
+- **Próximo:** parte 4, os 40 componentes (`.jsx` → `.tsx`).
+
+**26/12/2026 · Migração TypeScript + Python, parte 2 de ~6** — Branch `refactor/typescript-python`, sobre a parte 1 (`e9e52cd`).
+- **Convertidas:** as outras 24 libs de `src/lib` viraram `.ts`. Agora `src/lib` é 100% TypeScript.
+  - Onda 2a, APIs externas: tcgdex, cardz, ptcgl, deckImport, cardOcr, sets, pokeapi, stats, achievements, images, cardLabels, collectionEvents.
+  - Onda 2b, banco: supabase, ficharios, binderPages, profile, wishlist, social, prices, batchSave, binderDuplicate, trades, decks, inventory.
+- **Tipos do banco:** `src/types/database.ts`, condensado do `generate_typescript_types`. O cliente virou `createClient<Database>`, então cada `.select('…')` confere as colunas.
+- **Ao mudar o schema:** atualizar `database.ts` junto com `docs/sql`.
+- **Ajustes:**
+  - `ficharios.readPagesOf` é usado pelas folhas do dono e pela visualização compartilhada, que antes repetiam o mesmo código;
+  - `slotsOf`/`asJson`/`toRow` fazem a ponte entre o JSON de `folhas` e o tipo `Slot`;
+  - `moveCard` devolve erro se a folha de destino sumiu (antes quebrava);
+  - duplicar sem folhas devolve erro (não cria cópia vazia).
+- **Testes:** `ptcgl` e `externalApis` viraram `.ts`.
+- **Verificação:**
+  - typecheck limpo, 108 testes passando e build passando;
+  - no navegador, sem login:
+    - perfil público com 1025 cartas: R$ 531.435,75 e "Medalhas (17 de 135)", igual à produção;
+    - Excesso público: valor R$ 49,70;
+    - Pokédex: "Com carta" mostra 464, igual ao banco;
+    - lista de desejos pública.
+  - Os 36 erros 404 no console do perfil também aparecem na produção: são a TCGdex dizendo que o set não existe em pt antes de buscar em en.
+  - Revisão ECC (typescript-reviewer): nada CRITICAL, HIGH ou MEDIUM. O único LOW relevante (duplicar sem folhas) foi corrigido.
+- **Próximo:** parte 3, hooks e contexts (`src/hooks`, `src/contexts`).
+
 **26/12/2026 · Migração TypeScript + Python, parte 1 de ~6** — Branch `refactor/typescript-python` (base `main` `f4a7092`).
 - **Base:**
   - `typescript` e `@types/node` instalados;
