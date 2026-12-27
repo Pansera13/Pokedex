@@ -1,0 +1,9 @@
+{
+  // Testes: tipos checados, mas sem exigir anotação em cada dado de exemplo (noImplicitAny/strictNullChecks)
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "strict": false,
+    "types": ["node"]
+  },
+  "include": ["./**/*.ts", "../src/vite-env.d.ts"]
+}

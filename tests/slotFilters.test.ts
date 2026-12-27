@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { filterSlots } from '../src/lib/slotFilters.js'
+import { filterSlots } from '../src/lib/slotFilters.ts'
 
 const params = q => new URLSearchParams(q)
 const card = (notes, extra = {}) => ({ occupied: true, image_url: 'https://x/c.png', notes, colspan: 1, rowspan: 1, ...extra })

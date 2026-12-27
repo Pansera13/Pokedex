@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerPage, pageUpdate, priceDifference } from '../src/lib/physicalCard.js'
+import { ownerPage, pageUpdate, priceDifference } from '../src/lib/physicalCard.ts'
 
 test('resultado por unidade usa centavos, inclusive custo zero e empate', () => {
   assert.equal(priceDifference(20.12, '19.99'), 0.13)

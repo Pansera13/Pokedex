@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chanceOfBasic, drawOpeningHand, HAND_SIZE } from '../src/lib/openingHand.js'
+import { chanceOfBasic, drawOpeningHand, HAND_SIZE } from '../src/lib/openingHand.ts'
 
 const card = (id, quantity, basic) => ({ id, quantity, basic })
 

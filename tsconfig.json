@@ -1,0 +1,27 @@
+{
+  // Migração para TypeScript em partes: .js/.jsx ainda são aceitos (allowJs) e não são checados (checkJs).
+  // Os testes rodam direto no Node 24 (type stripping), por isso: imports relativos com extensão .ts,
+  // `import type` para tipos (verbatimModuleSyntax) e só sintaxe apagável (sem enum/namespace).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": ["src", "vite.config.ts"]
+}

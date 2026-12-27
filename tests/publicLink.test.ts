@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { publicLink } from '../src/lib/publicLink.js'
+import { publicLink } from '../src/lib/publicLink.ts'
 
 test('links públicos usam o site publicado mesmo sem origem do navegador', () => {
   for (const section of ['ficharios', 'decks', 'desejos', 'u']) {

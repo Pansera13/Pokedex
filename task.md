@@ -2,6 +2,25 @@
 
 ## Agora
 
+**26/12/2026 · Migração TypeScript + Python, parte 1 de ~6** — Branch `refactor/typescript-python` (base `main` `f4a7092`).
+- **Base:**
+  - `typescript` e `@types/node` instalados;
+  - `tsconfig.json` com strict, aceitando `.js`/`.jsx` até a conversão acabar;
+  - `tests/tsconfig.json` mais leve para os dados de exemplo;
+  - `vite.config.ts` e `src/vite-env.d.ts`.
+- **Scripts:** `npm run typecheck`; `npm run build` passa a checar os tipos antes; `npm test` roda `.ts` e `.js`.
+- **Convertidas para `.ts`:**
+  - 14 libs sem banco: tcgdexId, pokemonNames, physicalCard, openingHand, deckLegality, exportCsv, publicLink, deckCollection, galleryFilters, batchPlacement, binderReformat, cardMove, binderTemplates, slotFilters;
+  - os 12 testes delas, que rodam direto no Node 24.
+- **Tipos novos:** `src/types/binder.ts` com `Slot`, `Page`, `Reservation` e `ScannedCard`. Só `occupied` é garantido no JSON do banco. O `emptySlot` repetido em 4 arquivos ficou só em `batchPlacement`.
+- **Verificação:**
+  - typecheck sem erros, 108 testes passando e build passando;
+  - no navegador, sem login: filtro da Pokédex pública ("pika" encontra 1 espaço) e deck público (legalidade e "Comprar mão", 77,8%), sem erros no console.
+- **Próximo:**
+  - Parte 2: libs com Supabase (supabase, ficharios, binderPages, decks, prices, tcgdex…), com os tipos gerados do banco.
+  - Depois: hooks/contexts, componentes, páginas e os scripts em Python.
+  - O CLAUDE.md ainda diz "JavaScript puro"; atualizar no fim.
+
 **20/12/2026 · Filtros no link público** — Branch `feat/filtros-publicos`.
 - **O que faz:** os filtros (nome, número, região, coleção, com/sem carta) passam a valer em todo fichário público, inclusive a Pokédex, e não só no Excesso.
 - **Correção na Pokédex:** os espaços agora levam `pokemon_id` e `placeholder`. Assim, "com carta" não conta os Pokémon que faltam, e a busca por nome encontra o Pokémon.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { deckFormats } from '../src/lib/deckLegality.js'
+import { deckFormats } from '../src/lib/deckLegality.ts'
 
 const card = (id, extra = {}) => ({ id, name: id, category: 'Trainer', energy_type: null, tcgdex_id: `x-${id}`, quantity: 1, ...extra })
 const legal = (standard, expanded, reprint = {}) => ({ standard, expanded, reprint: { standard: null, expanded: null, ...reprint } })
