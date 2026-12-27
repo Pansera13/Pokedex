@@ -23,7 +23,7 @@ export type TradeCard = {
   folha_id: string | null
   slot: number | null
   take?: number // cópias escolhidas na tela
-  match?: 'exact' | 'similar'
+  match?: 'exact' | 'similar' | 'search' // search = achada pela busca, não pela lista de desejos
 }
 export type WishCard = { tcgdex_id: string; name: string; image_url: string | null; pokemon_id: number | null; id?: string; user_id?: string }
 export type Person = { id: string; name: string | null; excess: TradeCard[]; wishlist: WishCard[]; excessPublic: boolean }

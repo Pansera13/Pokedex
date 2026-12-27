@@ -1,7 +1,10 @@
 import { isTcgdexId } from './tcgdexId.ts'
 
 // Origem de cópias de uma carta (um espaço de fichário ou do Excesso) para montar o deck
-export type SourceItem = { key: string; source: string; tcgdex_ref: string | null; quantity: number; isExcess: boolean }
+export type SourceItem = {
+  key: string; source: string; tcgdex_ref: string | null; quantity: number; isExcess: boolean
+  where?: string; pageNumber?: number; slotNumber?: number // onde está (tela de origens)
+}
 export type DeckCardRow = { id: string; tcgdex_ref: string | null; quantity: number; name: string; image_url?: string | null; set_name?: string | null }
 export type SourcePreference = { card_ref: string; loose_quantity?: number; overrides?: Record<string, boolean> }
 export type CardGroup = {
