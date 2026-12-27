@@ -2,6 +2,18 @@
 
 ## Agora
 
+**27/12/2026 · Migração TypeScript + Python, parte 3 de ~6** — Branch `refactor/typescript-python`, sobre a parte 2 (`7ab2e78`).
+- **Convertidos:** os 10 hooks viraram `.ts` e os 2 contexts viraram `.tsx`. `src/hooks` e `src/contexts` agora são 100% TypeScript.
+- **Tipos novos:** `CollectionEntry`/`CollectionState` (useCollection), `CollectionValueState`, `MoveDestination`, `AuthValue`/`Profile`, `CardSearchTarget` e `VisibilityTable` (ficharios, decks, profile_settings, wishlist_settings).
+- **Ajuste:** `usePokedexCards` sem usuário agora sai de "carregando" na hora. Antes fazia uma consulta inútil com `user_id` indefinido.
+- **Verificação:**
+  - typecheck limpo, 108 testes passando e build passando;
+  - no navegador, sem login:
+    - perfil público: "Medalhas (17 de 135)" e valor R$ 541.361,49, idêntico à produção carregada logo depois;
+    - login sem erro no console.
+  - Uma 1ª leitura deu um valor diferente porque os preços do dia ainda estavam sendo atualizados no servidor (150 por visita). Com a mesma cotação, os dois convergiram.
+- **Próximo:** parte 4, os 40 componentes (`.jsx` → `.tsx`).
+
 **26/12/2026 · Migração TypeScript + Python, parte 2 de ~6** — Branch `refactor/typescript-python`, sobre a parte 1 (`e9e52cd`).
 - **Convertidas:** as outras 24 libs de `src/lib` viraram `.ts`. Agora `src/lib` é 100% TypeScript.
   - Onda 2a, APIs externas: tcgdex, cardz, ptcgl, deckImport, cardOcr, sets, pokeapi, stats, achievements, images, cardLabels, collectionEvents.

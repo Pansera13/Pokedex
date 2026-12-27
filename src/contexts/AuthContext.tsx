@@ -1,9 +1,19 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import type { Session, User } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase.ts'
 
-const AuthContext = createContext(null)
+export type Profile = { display_name: string; avatar_url: string | null; avatarSignedUrl: string | null }
+export type AuthValue = {
+  session: Session | null
+  loading: boolean
+  profile: Profile | null
+  setProfile: Dispatch<SetStateAction<Profile | null>>
+}
 
-async function loadProfile(userId, userMeta) {
+const AuthContext = createContext<AuthValue | null>(null)
+
+async function loadProfile(userId: string, userMeta: User['user_metadata'] | undefined): Promise<Profile | null> {
   // Upsert garante que usuários existentes (antes do trigger) tenham linha em profiles
   if (userMeta?.display_name) {
     await supabase.from('profiles').upsert(
@@ -20,7 +30,7 @@ async function loadProfile(userId, userMeta) {
 
   if (!data) return null
 
-  let avatarSignedUrl = null
+  let avatarSignedUrl: string | null = null
   if (data.avatar_url) {
     const { data: signed } = await supabase.storage
       .from('avatars')
@@ -31,14 +41,14 @@ async function loadProfile(userId, userMeta) {
   return { display_name: data.display_name, avatar_url: data.avatar_url, avatarSignedUrl }
 }
 
-export function AuthProvider({ children }) {
-  const [session, setSession] = useState(null)
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  const [profile, setProfile] = useState(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
 
   useEffect(() => {
     // Perfil é opcional: se falhar (rede, RLS), o app abre mesmo assim em vez de travar em tela vazia
-    async function safeLoadProfile(user) {
+    async function safeLoadProfile(user: User): Promise<Profile | null> {
       try {
         return await loadProfile(user.id, user.user_metadata)
       } catch (err) {
@@ -50,9 +60,9 @@ export function AuthProvider({ children }) {
     // O Supabase avisa SIGNED_IN toda vez que a aba volta a ficar visível, mesmo já logado.
     // O perfil só é relido quando o usuário muda de verdade, e a sessão só é trocada quando o token muda
     // (senão o app inteiro se redesenha e relê o perfil a cada troca de aba)
-    let profileUserId = null
-    const sameSession = (a, b) => a?.access_token === b?.access_token && a?.user?.id === b?.user?.id
-    const applySession = next => setSession(prev => (sameSession(prev, next) ? prev : next))
+    let profileUserId: string | null = null
+    const sameSession = (a: Session | null, b: Session | null) => a?.access_token === b?.access_token && a?.user?.id === b?.user?.id
+    const applySession = (next: Session | null) => setSession(prev => (sameSession(prev, next) ? prev : next))
 
     supabase.auth.getSession()
       .then(async ({ data: { session } }) => {
@@ -87,6 +97,7 @@ export function AuthProvider({ children }) {
   )
 }
 
-export function useAuth() {
-  return useContext(AuthContext)
+// Sempre usado dentro do AuthProvider (main): o valor nunca é null nas telas
+export function useAuth(): AuthValue {
+  return useContext(AuthContext) as AuthValue
 }

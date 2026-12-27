@@ -1,16 +1,18 @@
 import { useCallback, useState } from 'react'
 
+export type Theme = 'light' | 'dark'
+
 const KEY = 'pokedex-theme'
 
-function current() {
+function current(): Theme {
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
 }
 
-export function useTheme() {
-  const [theme, setTheme] = useState(current)
+export function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(current)
 
   const toggle = useCallback(() => {
-    const next = current() === 'dark' ? 'light' : 'dark'
+    const next: Theme = current() === 'dark' ? 'light' : 'dark'
     document.documentElement.classList.toggle('dark', next === 'dark')
     try {
       localStorage.setItem(KEY, next)

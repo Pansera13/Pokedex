@@ -1,10 +1,31 @@
 import { useCallback, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabase.ts'
 
-// Troca público/privado de um fichário com confirmação dentro do app.
+// Tabelas com id + is_public que a tela pode alternar
+export type VisibilityTable = 'ficharios' | 'decks' | 'profile_settings' | 'wishlist_settings'
+
+export type VisibilityDialogProps = {
+  open: boolean
+  busy: boolean
+  error: string
+  title: string
+  message: string
+  confirmLabel: string
+  onConfirm: () => Promise<void>
+  onCancel: () => void
+}
+
+// Troca público/privado com confirmação dentro do app.
 // Só atualiza a tela depois que o banco confirma o novo valor.
-// table: 'ficharios' (padrão) ou 'decks' — ambas têm id + is_public
-export function useFicharioVisibility({ ficharioId, isPublic, onSaved, nome = 'este fichário', feminino = false, publicMessage = 'Qualquer pessoa com o link poderá ver.', table = 'ficharios' }) {
+export function useFicharioVisibility({ ficharioId, isPublic, onSaved, nome = 'este fichário', feminino = false, publicMessage = 'Qualquer pessoa com o link poderá ver.', table = 'ficharios' }: {
+  ficharioId: string | null | undefined
+  isPublic: boolean
+  onSaved: (isPublic: boolean) => void
+  nome?: string
+  feminino?: boolean
+  publicMessage?: string
+  table?: VisibilityTable
+}): { request: () => void; dialogProps: VisibilityDialogProps } {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -20,7 +41,7 @@ export function useFicharioVisibility({ ficharioId, isPublic, onSaved, nome = 'e
   const cancel = useCallback(() => { if (!busy) setOpen(false) }, [busy])
 
   async function confirm() {
-    if (busy) return
+    if (busy || !ficharioId) return
     setBusy(true)
     setError('')
     const { data, error: err } = await supabase

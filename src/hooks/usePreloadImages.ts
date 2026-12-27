@@ -4,12 +4,12 @@ const MAX_PARALLEL = 6
 
 // Baixa imagens em segundo plano (na ordem recebida, até 6 por vez) para que já estejam no cache
 // do navegador quando forem exibidas. Ao mudar a lista, o que estava pendente é cancelado.
-export function usePreloadImages(urls) {
+export function usePreloadImages(urls: string[]): void {
   const key = urls.join('|')
 
   useEffect(() => {
     const queue = key ? key.split('|').filter(Boolean) : []
-    const pending = new Set()
+    const pending = new Set<HTMLImageElement>()
     let cancelled = false
 
     function next() {
@@ -19,7 +19,7 @@ export function usePreloadImages(urls) {
         img.decoding = 'async'
         img.onload = img.onerror = () => { pending.delete(img); next() }
         pending.add(img)
-        img.src = queue.shift()
+        img.src = queue.shift() as string
       }
     }
     next()

@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react'
-import { COLLECTION_CHANGED, subscribeOtherTabs } from '../lib/collectionEvents'
+import { COLLECTION_CHANGED, subscribeOtherTabs } from '../lib/collectionEvents.ts'
 
 export const AUTO_REFRESH_MS = 15_000
 const REFRESH_TIMEOUT_MS = 20_000 // consulta travada não pode parar a atualização da tela para sempre
 
-const withTimeout = promise => Promise.race([
+export type Reload = (ctx: { isStale: () => boolean }) => unknown
+export type AutoRefreshOptions = { enabled?: boolean; paused?: boolean; key?: string }
+
+const withTimeout = <T,>(promise: Promise<T>) => Promise.race([
   promise,
-  new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), REFRESH_TIMEOUT_MS)),
+  new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), REFRESH_TIMEOUT_MS)),
 ])
 
 // Relê os dados da tela a cada 15 s, quando a aba volta a ficar visível, quando a internet volta e quando o app
@@ -17,11 +20,11 @@ const withTimeout = promise => Promise.race([
 // - Nunca roda duas releituras juntas; um aviso que chega no meio de uma releitura dispara outra logo depois
 // reload recebe { isStale } e deve conferir isStale() depois do await, antes de mexer no estado:
 // é true quando a tela trocou de alvo, entrou em pausa ou foi desmontada enquanto a leitura acontecia
-export function useAutoRefresh(reload, { enabled = true, paused = false, key = '' } = {}) {
+export function useAutoRefresh(reload: Reload, { enabled = true, paused = false, key = '' }: AutoRefreshOptions = {}): void {
   const latest = useRef(reload)
   const pausedRef = useRef(paused)
   const generation = useRef(0) // muda quando o alvo troca ou a tela entra em pausa
-  const runRef = useRef(null)
+  const runRef = useRef<(() => void) | null>(null)
   const wasPaused = useRef(paused)
 
   useEffect(() => { latest.current = reload })
@@ -40,7 +43,7 @@ export function useAutoRefresh(reload, { enabled = true, paused = false, key = '
     let pending = false
     let stopped = false
     let lastRunAt = Date.now() // a tela acabou de carregar os dados
-    async function run() {
+    async function run(): Promise<void> {
       if (stopped || pausedRef.current || document.visibilityState === 'hidden') return
       if (running) { pending = true; return }
       running = true
@@ -56,17 +59,18 @@ export function useAutoRefresh(reload, { enabled = true, paused = false, key = '
       }
       if (pending && !stopped) { pending = false; run() }
     }
-    runRef.current = run
+    const runNow = () => { run() }
+    runRef.current = runNow
     // Voltou para a aba ou a internet voltou: só relê se passou um ciclo inteiro desde a última leitura
     // (quem alterna de aba toda hora não dispara uma consulta a cada troca)
     const catchUp = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastRunAt >= AUTO_REFRESH_MS) run()
     }
-    const timer = setInterval(run, AUTO_REFRESH_MS)
-    const unsubscribe = subscribeOtherTabs(run)
+    const timer = setInterval(runNow, AUTO_REFRESH_MS)
+    const unsubscribe = subscribeOtherTabs(runNow)
     document.addEventListener('visibilitychange', catchUp)
     window.addEventListener('online', catchUp)
-    window.addEventListener(COLLECTION_CHANGED, run)
+    window.addEventListener(COLLECTION_CHANGED, runNow)
     return () => {
       stopped = true
       runRef.current = null
@@ -74,7 +78,7 @@ export function useAutoRefresh(reload, { enabled = true, paused = false, key = '
       unsubscribe()
       document.removeEventListener('visibilitychange', catchUp)
       window.removeEventListener('online', catchUp)
-      window.removeEventListener(COLLECTION_CHANGED, run)
+      window.removeEventListener(COLLECTION_CHANGED, runNow)
     }
   }, [enabled, key])
 }
